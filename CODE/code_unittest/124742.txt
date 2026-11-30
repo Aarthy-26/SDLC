@@ -1,0 +1,262 @@
+Structured Code Review Report
+
+User Story ID: 124742
+Language: Java (Spring Boot, JDBC, Lombok)
+Reviewed Artifact: Single-file CRUD database support module for Sculpt blueprint persistence
+Audit Log Reference: CR-124742-20261130-001
+
+Executive Summary
+The submitted code successfully implements the requested CRUD-oriented database support for Sculpt blueprint persistence using Java, Spring Boot, and named-parameter JDBC access. The implementation covers fetch-by-commission-name, insert, update-by-id, and delete-by-id operations, and it correctly omits the database-generated id from create requests while including id in fetch and persistence responses. JSONB handling for task_description is addressed through ObjectMapper serialization and SQL CAST operations. Authorization annotations are present at the controller layer, and core request validation plus not-found handling are implemented.
+
+From a functional user-story perspective, the solution is complete. From an enterprise engineering perspective, the main concerns are maintainability, error classification, operational observability, and test coverage. The code combines multiple architectural responsibilities into one file, flattens most database failures into BadRequestException, and does not show automated unit or integration tests. No critical SQL injection issue was identified because named parameters are used consistently.
+
+Overall Assessment
+- Functional completeness against stated requirements: High
+- Security posture for the submitted code path: Good
+- Maintainability: Moderate
+- Testability: Moderate to Low without refactoring
+- Compliance readiness for enterprise SDLC evidence: Partial
+
+Summary of Review Outcome
+- Requirements traced: 12
+- Requirements met: 12
+- Critical issues: 0
+- High severity issues: 0
+- Medium severity issues: 5
+- Low severity issues: 5
+
+Detailed Requirements Traceability
+1. Database support added for Sculpt app queries
+   - Status: Met
+   - Evidence: NamedParameterJdbcTemplate used in repository methods findByCommissionName(), insert(), update(), deleteById().
+
+2. Fetch blueprint records by commission_name
+   - Status: Met
+   - Evidence: Controller fetchByCommissionName(), service fetchByCommissionName(), repository query with WHERE commission_name = :commissionName.
+
+3. Fetch response includes generated id
+   - Status: Met
+   - Evidence: SELECT includes id; mapped in BlueprintRowMapper and exposed in BlueprintResponseDto.
+
+4. Insert new blueprint without passing id
+   - Status: Met
+   - Evidence: BlueprintCreateRequestDto has no id field; INSERT_SQL omits id.
+
+5. id generated automatically by database
+   - Status: Met
+   - Evidence: Insert statement relies on DB-generated primary key/default sequence behavior.
+
+6. Update existing blueprint by primary key id
+   - Status: Met
+   - Evidence: update(Long id, BlueprintUpdateRequestDto request) and UPDATE ... WHERE id = :id.
+
+7. Editable fields updated correctly
+   - Status: Met
+   - Evidence: UPDATE_SQL updates commission_name, task_order, task_name, task_description, human_in_loop.
+
+8. thinking_category remains immutable during update
+   - Status: Met
+   - Evidence: thinking_category excluded from UPDATE_SQL and not present in BlueprintUpdateRequestDto.
+
+9. Delete blueprint by primary key id
+   - Status: Met
+   - Evidence: delete(Long id) in service and deleteById(Long id) in repository.
+
+10. task_description handled as jsonb
+   - Status: Met
+   - Evidence: CAST(:taskDescription AS jsonb), toJsonString(), PGobject-aware row mapper.
+
+11. SQL uses named parameters
+   - Status: Met
+   - Evidence: All queries use :named placeholders and parameter maps/sources.
+
+12. Validation and error handling for bad inputs, not found, and DB failures
+   - Status: Met
+   - Evidence: service validation methods, not-found exceptions, repository exception translation, JSON validation.
+
+Critical Issues
+No critical severity issue was found in the supplied code.
+
+Findings by Severity
+
+1. Issue: Controller, service, repository, mapper, and DTOs are combined in a single source file.
+- Severity: Medium
+- Risk: Reduced maintainability, harder code ownership, weaker test isolation, lower readability.
+- Evidence: SculptBlueprintDatabaseSupport, SculptBlueprintService, SculptBlueprintRepository, BlueprintRowMapper, and DTO classes are all declared in one file.
+- Recommendation: Split by layer and responsibility into separate files following project conventions.
+- Actionable Fix:
+  - Create SculptBlueprintController.java
+  - Create SculptBlueprintService.java
+  - Create SculptBlueprintRepository.java
+  - Create BlueprintRowMapper.java
+  - Create DTO files for create/update/response
+
+2. Issue: Repository maps broad DataAccessException to BadRequestException.
+- Severity: Medium
+- Risk: Infrastructure/server failures are misrepresented as client input errors; monitoring and API correctness suffer.
+- Evidence: findByCommissionName(), insert(), update(), deleteById() catch DataAccessException and throw BadRequestException(ApiErrorType.DB_OPERATION_FAILED, ...).
+- Recommendation: Use a server-side exception type or a dedicated persistence exception. Preserve cause for logging and diagnostics.
+- Actionable Fix:
+  - Introduce a DataOperationException or InternalServerErrorException.
+  - Log ex with contextual metadata.
+  - Return 5xx semantics for true DB failures.
+
+3. Issue: No explicit logging of translated repository failures.
+- Severity: Medium
+- Risk: Reduced auditability and operational troubleshooting; weak SDLC evidence for failure analysis.
+- Evidence: @Slf4j is present, but repository catch blocks do not log exceptions.
+- Recommendation: Add structured logs at error level with correlation id/request context if available, while avoiding sensitive payload leakage.
+- Actionable Fix:
+  - log.error("Failed to insert blueprint record", ex);
+  - log.error("Failed to update blueprint record for id {}", id, ex);
+
+4. Issue: task_description uses Object/String instead of a strongly typed JSON model.
+- Severity: Medium
+- Risk: Weak API contract, reduced type safety, potential serialization inconsistencies.
+- Evidence: taskDescription declared as Object in create/update/response DTOs; row mapper returns raw PGobject value/string.
+- Recommendation: Use JsonNode or a dedicated DTO structure and standardize serialization/deserialization.
+- Actionable Fix:
+  - Replace Object with JsonNode where feasible.
+  - Map DB jsonb consistently using ObjectMapper.readTree().
+
+5. Issue: Missing automated tests for validation, CRUD, JSON handling, and immutable-field behavior.
+- Severity: Medium
+- Risk: Regressions may reach production; insufficient change evidence for enterprise SDLC controls.
+- Evidence: No test classes were provided.
+- Recommendation: Add unit tests for service/controller validation and integration tests for JDBC repository behavior.
+- Actionable Fix:
+  - Add JUnit 5 + Mockito service tests.
+  - Add repository integration tests with PostgreSQL/Testcontainers.
+
+6. Issue: Validation rules are duplicated between DTO annotations and manual service validation.
+- Severity: Low
+- Risk: Rule drift and maintenance overhead.
+- Evidence: DTOs use @NotBlank/@NotNull while service re-validates same fields.
+- Recommendation: Keep annotation-based validation for structural checks and service validation for business rules only.
+
+7. Issue: Missing boundary constraints such as size/range validation.
+- Severity: Medium
+- Risk: Data quality problems, DB constraint failures, inconsistent input handling.
+- Evidence: taskOrder only checked for null, not range; string fields lack @Size.
+- Recommendation: Add @Min, @Size, and schema-aligned constraints.
+
+8. Issue: Unused imports and declarations remain in code.
+- Severity: Low
+- Risk: Hygiene issue, maintainability clutter.
+- Evidence: GeneratedKeyHolder, KeyHolder, EmptyResultDataAccessException imported but unused; BLUEPRINT_TABLE constant defined but unused in SQL.
+- Recommendation: Remove unused imports/constants or use the table constant consistently.
+
+9. Issue: Controller naming is not intent-revealing.
+- Severity: Low
+- Risk: Minor readability and discoverability impact.
+- Evidence: REST controller class named SculptBlueprintDatabaseSupport rather than Controller.
+- Recommendation: Rename to SculptBlueprintController.
+
+10. Issue: Some exception messages echo unnormalized user input.
+- Severity: Low
+- Risk: Minor log/message hygiene concern, especially if displayed externally.
+- Evidence: "No blueprint records found for commission_name: " + commissionName
+- Recommendation: Prefer normalized values or generic messages externally; place details in logs if needed.
+
+Security Findings
+
+Positive Security Observations
+- SQL injection risk is low in the provided code because named parameters are used consistently.
+- No hardcoded application credentials, DB passwords, or production endpoints appear inside the submitted source file.
+- Authorization controls are present via @PreAuthorize(RoleType.APP_VIEWER) and @PreAuthorize(RoleType.APP_EDITOR).
+- Invalid JSON for task_description is explicitly rejected.
+
+Security Concerns / Improvement Areas
+1. Misclassification of DB failures as BadRequestException
+- Impact: Can leak inaccurate semantics and undermine incident triage.
+- Recommendation: Use internal/server error mapping for persistence issues.
+
+2. Limited input hardening beyond presence checks
+- Impact: Boundary and schema validation remains incomplete.
+- Recommendation: Add @Size, @Min, and schema-driven constraints; validate allowed formats if applicable.
+
+3. Lack of visible error logging/auditing
+- Impact: Weakens traceability for access and failure events.
+- Recommendation: Add structured logging with sanitized context.
+
+4. Raw Object payload usage for JSON field
+- Impact: Contract ambiguity may introduce downstream parsing surprises.
+- Recommendation: Use JsonNode or explicit schema.
+
+Security Severity Summary
+- Critical: 0
+- High: 0
+- Medium: 3
+- Low: 1
+
+Compliance Checklist
+
+Functional / SDLC Compliance
+- User story functional requirements: Met
+- Acceptance criteria traceability: Met
+- Automated test evidence for new logic: Not met
+- Layered architecture convention: Partially met
+- Static analysis hygiene: Partially met
+
+Secure Coding / Enterprise Controls
+- Named-parameter SQL usage: Met
+- SQL injection prevention in shown code: Met
+- Secrets handling in shown code: Met
+- Deterministic error classification: Partially met
+- Input validation completeness: Partially met
+- Exception audit logging: Partially met
+- Least-privilege authorization markers at API layer: Met
+
+Regulatory / Audit-Oriented Observations
+- SOC 2 operational traceability: Partially met due to missing repository error logging and broad exception translation.
+- PCI DSS: Not applicable based on supplied code; no cardholder data path is shown.
+- GDPR/Privacy: No explicit personal data processing identified from the provided code sample; not enough evidence to assess full compliance context.
+- Change management evidence: Partial, because tests and static-analysis evidence are not included.
+
+Code Quality Evaluation
+- Code Quality Score: 8.4/10
+- Maintainability: 7.5/10
+- Security: 8.5/10
+- Testability: 6.5/10
+- Standards alignment: 7.8/10
+
+Actionable Recommendations
+
+Immediate Priority
+1. Add unit tests and repository integration tests.
+2. Replace BadRequestException for DB/infrastructure failures with a server-error-oriented exception strategy.
+3. Add structured error logging in repository/service catch paths.
+
+Short-Term Improvements
+4. Refactor into separate files by layer and DTO type.
+5. Strengthen validation with @Min, @Size, and any schema-specific constraints.
+6. Standardize task_description as JsonNode or another typed JSON representation.
+
+Engineering Hygiene
+7. Remove unused imports and dead declarations.
+8. Rename controller class to reflect its role.
+9. Consider central exception mapping with @ControllerAdvice if not already present in project.
+
+Suggested Test Coverage Matrix
+- fetchByCommissionName returns records when commission exists
+- fetchByCommissionName rejects null/blank commission name
+- fetchByCommissionName returns not found on empty result
+- create rejects null request
+- create rejects missing commissionName/taskOrder/taskName/thinkingCategory
+- create inserts valid record and returns generated id
+- create rejects invalid JSON string in taskDescription
+- update rejects null/non-positive id
+- update rejects null request and missing required editable fields
+- update returns not found when repository returns null
+- update preserves thinkingCategory
+- delete rejects null/non-positive id
+- delete returns not found when repository delete count is zero
+- delete succeeds when row exists
+- row mapper handles PGobject jsonb and non-PGobject values correctly
+
+Conclusion
+The code meets the stated user story requirements and demonstrates sound use of Spring Boot, JDBC named parameters, and basic validation patterns. The principal risks are not functional gaps but enterprise readiness concerns: maintainability, observability, exception semantics, and missing automated tests. Addressing these items would make the implementation considerably stronger for production support, auditability, and long-term maintainability.
+
+Final Verdict
+- User story implementation: Accepted from a functional standpoint
+- Enterprise readiness: Conditionally acceptable pending test coverage, exception handling improvements, and minor refactoring
