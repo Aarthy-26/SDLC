@@ -1,0 +1,145 @@
+User Story ID: 118132
+Detected Language: Java (Spring Boot) - detected from `package` declaration, Spring MVC annotations (`@RestController`, `@GetMapping`, `@RequestMapping`), Jakarta Servlet import, Lombok annotations, and Java type syntax.
+Review Summary: The submitted code generally addresses the user story by exposing a backend endpoint that returns structured widget documentation and widget-specific property details in a consistent JSON format. It implements most of the documented content requirements and does so in an idiomatic Java/Spring style for a small self-contained example. However, the implementation only partially fulfills the user story because it does not demonstrate integration with the widget library or property configuration panel, lacks explicit handling for unknown widget selection and validation/error responses, uses tight coupling by instantiating the service directly in the controller, and contains maintainability/testability issues from embedding service and DTO classes inside the controller. No critical injection or cryptographic vulnerabilities were found in the submitted code itself, but enterprise architecture and maintainability standards are only partially met. Overall user story fulfillment: 10 of 14 requirements/acceptance criteria met or partially met, with 8 fully met, 2 partially met, and 4 missing/unsupported in the code shown.
+User Story Review:
+  Requirements Met:
+  - R1 / AC1.1: Display documentation for each available widget - implemented in `WidgetDocumentationDetailsService.getDocumentation(String)` by returning the full catalog when no `widget` query parameter is supplied.
+  - R2 / AC1.2: Include the widget's purpose, description, and supported functionality - implemented in `WidgetDocumentationDto` and populated in `buildTextInputWidget()`, `buildButtonWidget()`, and `buildTableWidget()`.
+  - R3 / AC1.3: Provide examples of how to configure and use the widget - implemented through `ConfigurationExampleDto` and `usageExamples` in all three widget builder methods.
+  - R4 / AC1.4: Document supported actions, events, and data-binding capabilities, where applicable - implemented in `WidgetDocumentationDto.actions`, `events`, and `dataBindingCapabilities`, populated in all widget builders.
+  - R5 / AC2.1: List all configurable properties for each widget - implemented through `properties` lists in each widget builder method.
+  - R6 / AC2.2: Display property name, description, data type, default value, and available options - implemented by `PropertyDocumentationDto` and the helper method `property(...)`.
+  - R7 / AC2.3: Explain the purpose and behavior of each property - implemented via `PropertyDocumentationDto.description` and `behavior`, populated for each property.
+  - R8 / AC2.4: Document required properties and dependencies between properties - implemented with `required` and `dependencies` fields in `PropertyDocumentationDto`.
+  - R9 / AC3.1: Ensure property details correspond to the selected widget - implemented in `WidgetDocumentationDetailsService.getDocumentation(String)` by filtering on `widgetKey` or `displayName`.
+  - R10 / AC3.2: Provide clear information about how changing a property affects the widget - implemented via `behavior` descriptions for each property.
+  - R11 / AC3.3: Document supported dynamic bindings and expressions, where applicable - implemented via `supportedDynamicBindings` and example binding strings.
+  - R12 / AC4.2: Present information in a clear and consistent format across all widgets - implemented by the common DTO structure and uniform response payload returned by `getWidgetDocumentation(...)`.
+  - R13 / AC4.3: Ensure documentation is easy to understand for both new and experienced users - partially supported by clear field naming, descriptive text, and examples in the widget builders.
+  - R14 / AC5.1 and AC5.2: Keep documentation aligned with latest widget implementations and update when functionality changes - partially addressed only by `maintenanceNotes`; there is no enforcement or integration mechanism in code.
+  Requirements Missing or Partial:
+  - R13 / AC4.1: Make documentation easy to access from the widget library or property configuration panel - Missing. The code only exposes a backend API and does not show any integration path from the widget library UI or property panel.
+  - R13 / AC4.3: Easy to understand for both new and experienced users - Partial. Content is descriptive, but the code does not provide readability aids such as grouping, search metadata, versioning per widget, localization hooks, or consumer-oriented error messaging.
+  - R14 / AC5.1 and AC5.2: Documentation alignment and update-on-change - Partial. Notes mention maintenance expectations, but there is no linkage to actual widget schemas, persistence, or automated synchronization.
+  - Edge case for selected widget not found - Missing. The service returns an empty list with 200 OK rather than a clear not-found response or explicit message for invalid widget selection.
+  - Validation/error behavior for malformed input - Missing. The `widget` parameter is accepted as-is with no normalization/validation rules beyond blank checks.
+  - Requirement traceability to actual widget implementation sources - Missing. The catalog is hardcoded in-memory, so there is no proof the documentation reflects real runtime widget definitions.
+  How to Achieve:
+  - For AC4.1 integration from widget library/property panel:
+    Approach: Expose this endpoint through the existing frontend widget library/property panel flow and, on the backend, provide a lookup endpoint optimized for widget selection.
+    Class/Method to add or change: Keep `WidgetDocumentationDetailsController.getWidgetDocumentation(...)`; add a dedicated method such as `getWidgetDocumentationByKey(@PathVariable String widgetKey)` and ensure the frontend invokes it from the widget library detail drawer/property panel.
+    Code hint (Java):
+      `@GetMapping("/{widgetKey}")`
+      `public ResponseEntity<ApiResponseGenric<WidgetDocumentationDto>> getWidgetDocumentationByKey(@PathVariable String widgetKey) {`
+      `    return widgetDocumentationDetailsService.findByKey(widgetKey)`
+      `        .map(doc -> ApiResponseUtil.ok(doc, "Widget documentation fetched successfully"))`
+      `        .orElseGet(() -> ApiResponseUtil.notFound("Widget not found: " + widgetKey));`
+      `}`
+  - For invalid/unknown widget handling:
+    Approach: Return `404 Not Found` or a domain-specific error when the selected widget does not exist.
+    Class/Method to add or change: `WidgetDocumentationDetailsService.getDocumentation(String)` and controller method `getWidgetDocumentation(...)`.
+    Code hint (Java):
+      `Optional<WidgetDocumentationDto> widget = catalog.stream()`
+      `    .filter(item -> item.getWidgetKey().equalsIgnoreCase(widgetKey) || item.getDisplayName().equalsIgnoreCase(widgetKey))`
+      `    .findFirst();`
+      `if (widget.isEmpty()) { throw new ResourceNotFoundException("Unknown widget: " + widgetKey); }`
+  - For maintenance alignment with latest widget implementations:
+    Approach: Move the catalog to a dedicated service/repository backed by widget schema metadata, configuration definitions, or database records instead of hardcoded builders.
+    Class/Method to add or change: Extract `WidgetDocumentationDetailsService` into its own `@Service` bean and inject a repository such as `WidgetMetadataRepository`.
+    Code hint (Java):
+      `@Service`
+      `public class WidgetDocumentationDetailsService {`
+      `  private final WidgetMetadataRepository repository;`
+      `  public WidgetDocumentationDetailsService(WidgetMetadataRepository repository) { this.repository = repository; }`
+      `  public WidgetDocumentationResponse getDocumentation(String widgetKey) {`
+      `      List<WidgetMetadata> metadata = repository.findAllActive();`
+      `      // map metadata to DTOs`
+      `  }`
+      `}`
+  - For testability and architecture compliance:
+    Approach: Use constructor injection instead of direct instantiation and move nested DTO/service classes into dedicated files.
+    Class/Method to add or change: `WidgetDocumentationDetailsController` field definitions and class structure.
+    Code hint (Java):
+      `@RequiredArgsConstructor`
+      `@RestController`
+      `class WidgetDocumentationDetailsController {`
+      `   private final WidgetDocumentationDetailsService widgetDocumentationDetailsService;`
+      `}`
+  - For input normalization and clearer API behavior:
+    Approach: Normalize user input and document response semantics when blank, unknown, or mixed-case values are supplied.
+    Class/Method to add or change: `getDocumentation(String widgetKey)`.
+    Code hint (Java):
+      `String normalizedWidgetKey = widgetKey == null ? null : widgetKey.trim();`
+      `if (normalizedWidgetKey != null && normalizedWidgetKey.length() > 100) {`
+      `    throw new BadRequestException("widget parameter is too long");`
+      `}`
+  Scope Creep:
+  - `accessibilityNotes` and `maintenanceNotes` go beyond the minimum DTO fields implied by the acceptance criteria. This is acceptable helpful scope creep, low risk, and aligned with the story intent.
+  - Inclusion of `id`, `category`, and `formatVersion` is additional metadata not explicitly required by the story, but it does not conflict with stated requirements.
+Findings:
+Issue: Direct instantiation of `WidgetDocumentationDetailsService` inside the controller (`private final WidgetDocumentationDetailsService widgetDocumentationDetailsService = new WidgetDocumentationDetailsService();`) defeats dependency injection, increases tight coupling, and hurts testability.
+Severity: Medium
+Recommendation: Inject the service via constructor injection as a Spring bean (`@Service`) and remove manual instantiation. This aligns with Spring Boot architecture and allows mocking in tests.
+Compliance Impact: SOC2/internal engineering controls impact due to reduced testability and weaker change assurance.
+
+Issue: Controller contains multiple nested DTO classes and an embedded service class, creating a controller-centric god module and violating common layered architecture conventions.
+Severity: Medium
+Recommendation: Move `WidgetDocumentationResponse`, `WidgetDocumentationDto`, `PropertyDocumentationDto`, `ConfigurationExampleDto`, and `WidgetDocumentationDetailsService` into separate `dto` and `service` packages.
+Compliance Impact: Internal maintainability standards partially not met; may weaken auditability of changes.
+
+Issue: Unknown widget selection returns an empty list with HTTP 200 instead of a clear not-found or validation response.
+Severity: High
+Recommendation: Return a 404 or a domain-specific error response when a requested widget key/display name is not found. Add explicit API documentation for this scenario.
+Compliance Impact: User story requirement and acceptance criteria handling incomplete; operational supportability reduced.
+
+Issue: Hardcoded in-memory widget catalog is not linked to actual widget metadata/source of truth, so documentation may drift from implementation over time.
+Severity: High
+Recommendation: Source documentation from versioned widget schema/configuration metadata or a repository-backed model; add synchronization tests to ensure documentation matches implementation.
+Compliance Impact: User story maintenance criteria partially unmet; SOC2 traceability/change management concerns.
+
+Issue: `HttpServletRequest request` parameter is unused.
+Severity: Low
+Recommendation: Remove the unused parameter unless needed for correlation IDs, auth context, or auditing.
+Compliance Impact: None significant; minor code quality issue.
+
+Issue: Unused imports (`AavaWrapperResponse`, `Map` usage is valid, but `AavaWrapperResponse` is unused) and redundant Lombok annotations/imports indicate dead code/noise.
+Severity: Low
+Recommendation: Remove unused imports and keep imports formatter-clean to satisfy Checkstyle/SpotBugs/IDE inspections.
+Compliance Impact: Internal style guide partially unmet.
+
+Issue: `@RequiredArgsConstructor` is misleading because the controller does not actually use constructor injection for the service field due to inline initialization.
+Severity: Low
+Recommendation: Either use true constructor injection or remove the annotation.
+Compliance Impact: Internal style/clarity concern.
+
+Issue: No explicit validation constraints or boundary validation for the `widget` query parameter.
+Severity: Medium
+Recommendation: Add input normalization and size/character validation using Jakarta Validation annotations or manual checks appropriate for query params.
+Compliance Impact: Input validation control partially unmet under secure coding policy.
+
+Issue: No unit or integration tests are shown for filtering behavior, widget-not-found behavior, response shape consistency, or maintenance alignment.
+Severity: Medium
+Recommendation: Add JUnit/Spring MVC tests for all widgets, widget filtering, blank input, unknown widget key, and response contract validation.
+Compliance Impact: SOC2/internal SDLC quality controls partially unmet.
+
+Issue: Service helper `linkedMapOf(Object... values)` lacks defensive checks for odd argument counts and relies on raw `Object...`, which may cause runtime issues if reused incorrectly.
+Severity: Low
+Recommendation: Validate even-length input or replace with typed builders/factory methods for examples.
+Compliance Impact: None significant; maintainability concern.
+Code Quality Score: 8.1/10
+Security Assessment: No direct SQL injection, command injection, insecure deserialization, weak cryptography, path traversal, or secret exposure vulnerabilities were found in the submitted Java code. Authorization is present via `@PreAuthorize(RoleType.USER)`, which is positive assuming the custom annotation is correctly enforced elsewhere. Remaining security concerns are limited to incomplete boundary validation for the `widget` query parameter and unclear error semantics for invalid widget selection. Sensitive values supplied in the task instructions were not echoed in this report.
+Compliance Checklist:
+- Java/Spring idioms: Partially met
+- Layered architecture (controller/service/dto separation): Not met
+- Dependency injection/testability: Not met
+- Naming conventions: Met
+- Formatting/style consistency: Mostly met
+- Dead code/unused imports: Partially not met
+- Input validation: Partially met
+- Authorization control: Met in shown code, subject to custom annotation enforcement
+- PCI-DSS: No evidence of cardholder data handling; N/A in shown code
+- GDPR/Privacy: No PII processing shown; no direct violation observed
+- SOC2 auditability/change traceability: Partially met due to missing tests and hardcoded catalog
+- Documentation maintenance requirement from user story: Partially met
+Audit Log Reference: CR-118132-20261130-01
+User Story id: 118132
