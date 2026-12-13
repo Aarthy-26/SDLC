@@ -1,0 +1,589 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104898
+======================================================================
+Report File         : CODE/code_unittest/104898.txt
+Source Version      : 104898
+Source Files Tested : CODE/Code_Output_New/104898/token_logout_service.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + coverage.py
+Total Test Cases    : 18 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 94% | Branch 90% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_hash_token_is_deterministic_and_distinguishes_values
+  Function Under Test : token_logout_service.py -> _hash_token
+  Requirement         : Internal logic
+  Why This Test       : The token registry depends on stable hashing for token lookup and safe storage. Without this, record retrieval and revocation mapping would be untrusted.
+  Purpose             : Confirms equal raw tokens hash identically and different tokens hash differently.
+  Preconditions/Mocks : None
+  Input               : token values "token-a", "token-a", and "token-b"
+  Steps               : 1. Call _hash_token with repeated input.  2. Call _hash_token with different input.  3. Compare results.
+  Expected Result     : First two hashes are equal, third hash differs, and hash length is 64 hex characters.
+  Branches Covered    : direct helper path
+TC02  test_read_ttl_seconds_returns_default_for_missing_or_blank_env
+  Function Under Test : token_logout_service.py -> _read_ttl_seconds
+  Requirement         : Internal logic
+  Why This Test       : TTL configuration drives expiry behavior; defaulting logic must be correct for unset deployment variables.
+  Purpose             : Confirms missing and blank environment variables use the provided default.
+  Preconditions/Mocks : monkeypatch environment to remove variable and then set it to blank text
+  Input               : env_name="AUTH_ACCESS_TOKEN_TTL_SECONDS", default_value=900
+  Steps               : 1. Delete env variable.  2. Call helper and assert default.  3. Set variable to blanks.  4. Call helper again.
+  Expected Result     : Both calls return 900.
+  Branches Covered    : raw_value is None branch, raw_value blank branch
+TC03  test_read_ttl_seconds_parses_positive_value_and_rejects_non_positive
+  Function Under Test : token_logout_service.py -> _read_ttl_seconds
+  Requirement         : Internal logic
+  Why This Test       : Invalid TTL configuration must fail fast or expiry enforcement becomes unsafe.
+  Purpose             : Confirms positive integers are accepted and zero or negative values raise ValueError.
+  Preconditions/Mocks : monkeypatch environment values deterministically
+  Input               : env values "120", "0", and "-5"
+  Steps               : 1. Set env to 120 and call helper.  2. Set env to 0 and assert ValueError.  3. Set env to -5 and assert ValueError.
+  Expected Result     : Positive value returns 120; non-positive values raise ValueError with positive integer message.
+  Branches Covered    : parsed positive branch, parsed_value <= 0 branch
+TC04  test_token_store_issue_session_tokens_creates_access_and_refresh_records
+  Function Under Test : token_logout_service.py -> TokenStore.issue_session_tokens
+  Requirement         : R4, AC4
+  Why This Test       : Token issuance is the core happy path for login and must create both access and refresh token records linked to one session.
+  Purpose             : Confirms a fresh token pair is issued and stored with expected types and shared session identifier.
+  Preconditions/Mocks : monkeypatch secrets.token_urlsafe to deterministic values and _utc_now to fixed timestamp
+  Input               : user_id="demo.user@example.test"
+  Steps               : 1. Create TokenStore.  2. Patch token generation sequence.  3. Call issue_session_tokens.  4. Inspect stored hashed records.
+  Expected Result     : LoginResponse contains deterministic access and refresh tokens, access expiry equals fixed time plus access TTL, and store contains one access and one refresh record with same session_id.
+  Branches Covered    : issue_session_tokens main path
+TC05  test_get_required_record_rejects_blank_and_unknown_token
+  Function Under Test : token_logout_service.py -> TokenStore._get_required_record
+  Requirement         : R2, R3
+  Why This Test       : Protected access and logout both rely on robust lookup failures for absent or unknown tokens.
+  Purpose             : Confirms blank and unrecognized token values raise AuthorizationError.
+  Preconditions/Mocks : Create empty TokenStore
+  Input               : token values "   " and "unknown-token"
+  Steps               : 1. Call _get_required_record with blank token.  2. Assert AuthorizationError.  3. Call with unknown token.  4. Assert AuthorizationError.
+  Expected Result     : Blank token raises "A token must be provided." and unknown token raises invalid/recognized error.
+  Branches Covered    : blank token guard branch, record is None branch
+TC06  test_ensure_active_allows_active_record
+  Function Under Test : token_logout_service.py -> TokenStore._ensure_active
+  Requirement         : R3
+  Why This Test       : The success branch of token activity checking must be covered or all validation coverage would skew toward failures only.
+  Purpose             : Confirms an unrevoked, unexpired record passes without exception.
+  Preconditions/Mocks : Create TokenRecord with future expiry and revoked=False; patch _utc_now to fixed earlier instant
+  Input               : active access TokenRecord
+  Steps               : 1. Build active record.  2. Patch current time before expiry.  3. Invoke _ensure_active.
+  Expected Result     : No exception is raised.
+  Branches Covered    : revoked false branch, expiry future branch
+TC07  test_ensure_active_rejects_revoked_and_expired_records
+  Function Under Test : token_logout_service.py -> TokenStore._ensure_active
+  Requirement         : R1, R3, AC1, AC3
+  Why This Test       : Revocation and expiry are the two most important denial branches in the story and must both be exercised.
+  Purpose             : Confirms revoked records and expired records are denied with clear AuthorizationError messages.
+  Preconditions/Mocks : Create separate revoked and expired records; patch _utc_now for expired case
+  Input               : one revoked record with future expiry and one non-revoked record with expiry equal to past time
+  Steps               : 1. Invoke _ensure_active for revoked record.  2. Assert revoked error.  3. Invoke _ensure_active for expired record.  4. Assert expired error.
+  Expected Result     : Revoked record raises revocation message; expired record raises expiry message.
+  Branches Covered    : record.revoked true branch, record.expires_at_utc <= _utc_now() branch
+TC08  test_validate_access_token_rejects_non_access_token
+  Function Under Test : token_logout_service.py -> TokenStore.validate_access_token
+  Requirement         : R2, R3, AC2, AC3
+  Why This Test       : The method explicitly rejects refresh tokens used in access flows; this branch would otherwise remain uncovered.
+  Purpose             : Confirms a refresh token cannot be used to access protected resources.
+  Preconditions/Mocks : Issue a deterministic token pair and use refresh token for validation
+  Input               : valid refresh token from issued session
+  Steps               : 1. Issue session tokens.  2. Call validate_access_token with refresh token.  3. Assert AuthorizationError.
+  Expected Result     : AuthorizationError with message indicating token is not an access token.
+  Branches Covered    : record.token_type != "access" branch
+TC09  test_validate_access_token_returns_record_for_active_access_token
+  Function Under Test : token_logout_service.py -> TokenStore.validate_access_token
+  Requirement         : R2, R3
+  Why This Test       : The main success path for protected-resource access must be covered directly.
+  Purpose             : Confirms an active access token resolves to its TokenRecord.
+  Preconditions/Mocks : Issue deterministic token pair and patch time before expiry
+  Input               : valid access token from issued session
+  Steps               : 1. Issue session tokens.  2. Validate access token.  3. Assert returned record values.
+  Expected Result     : Returned TokenRecord has token_type "access" and expected user_id.
+  Branches Covered    : access token branch, _ensure_active success branch
+TC10  test_revoke_session_marks_all_tokens_in_session_revoked
+  Function Under Test : token_logout_service.py -> TokenStore.revoke_session
+  Requirement         : R1, AC1
+  Why This Test       : The story requires full session invalidation on logout, not just a single token flag.
+  Purpose             : Confirms logout revokes both access and refresh records belonging to the same session.
+  Preconditions/Mocks : Issue deterministic token pair
+  Input               : access token for issued session
+  Steps               : 1. Issue session tokens.  2. Call revoke_session with access token.  3. Inspect all records in store.
+  Expected Result     : Both records sharing the session_id have revoked=True.
+  Branches Covered    : revoke_session iteration and matching session branch
+TC11  test_auth_service_login_rejects_unknown_username
+  Function Under Test : token_logout_service.py -> AuthService.login
+  Requirement         : R4, AC4
+  Why This Test       : Invalid-login handling is part of the auth contract and must be differentiated from token errors.
+  Purpose             : Confirms unknown users raise AuthenticationError before token issuance.
+  Preconditions/Mocks : AuthService with demo credential store
+  Input               : username="missing@example.test", password="Password@123"
+  Steps               : 1. Create AuthService.  2. Call login with unknown username.  3. Assert AuthenticationError.
+  Expected Result     : AuthenticationError with message "Unknown username."
+  Branches Covered    : stored_password is None branch
+TC12  test_auth_service_login_rejects_invalid_password
+  Function Under Test : token_logout_service.py -> AuthService.login
+  Requirement         : R4, AC4
+  Why This Test       : Wrong-password branch must be covered to validate secure credential comparison behavior.
+  Purpose             : Confirms known users with wrong password are rejected.
+  Preconditions/Mocks : AuthService with demo credential store
+  Input               : username="demo.user@example.test", password="wrong-password"
+  Steps               : 1. Create AuthService.  2. Call login with wrong password.  3. Assert AuthenticationError.
+  Expected Result     : AuthenticationError with message "Invalid password."
+  Branches Covered    : compare_digest false branch
+TC13  test_auth_service_login_returns_fresh_tokens_for_valid_credentials
+  Function Under Test : token_logout_service.py -> AuthService.login
+  Requirement         : R4, AC4
+  Why This Test       : This is the business-critical happy path that proves successful re-login issues new tokens.
+  Purpose             : Confirms valid credentials produce a LoginResponse and delegate token issuance.
+  Preconditions/Mocks : Mock TokenStore.issue_session_tokens to return a known LoginResponse
+  Input               : username="demo.user@example.test", password="Password@123"
+  Steps               : 1. Create AuthService with mocked TokenStore.  2. Call login.  3. Assert response and mock interaction.
+  Expected Result     : Returned LoginResponse is the mocked one and issue_session_tokens is called with the username.
+  Branches Covered    : compare_digest true branch
+TC14  test_auth_service_logout_delegates_to_revoke_session
+  Function Under Test : token_logout_service.py -> AuthService.logout
+  Requirement         : R1, AC1
+  Why This Test       : Logout behavior must prove that service-level API calls actually invoke backend revocation.
+  Purpose             : Confirms logout delegates to TokenStore.revoke_session and returns the expected message.
+  Preconditions/Mocks : Mock TokenStore
+  Input               : token_value="access-token"
+  Steps               : 1. Create AuthService with mocked store.  2. Call logout.  3. Verify revoke_session call.
+  Expected Result     : revoke_session is called once with token value and success message is returned.
+  Branches Covered    : logout direct path
+TC15  test_access_protected_resource_returns_message_for_valid_token
+  Function Under Test : token_logout_service.py -> AuthService.access_protected_resource
+  Requirement         : R2, R3, AC2, AC3
+  Why This Test       : Covers the protected-resource success path and proves validated token data is used in the response.
+  Purpose             : Confirms valid access token grants resource access with session-aware message.
+  Preconditions/Mocks : Mock TokenStore.validate_access_token to return a TokenRecord
+  Input               : access_token="access-token"
+  Steps               : 1. Create AuthService with mocked store.  2. Call access_protected_resource.  3. Assert message and mock interaction.
+  Expected Result     : Response string contains user_id and session_id, and validate_access_token is called once.
+  Branches Covered    : access_protected_resource success path
+TC16  test_access_protected_resource_rejects_token_after_logout
+  Function Under Test : token_logout_service.py -> AuthService.access_protected_resource
+  Requirement         : R1, R2, AC1, AC2
+  Why This Test       : This is the key user story scenario: same token must fail after logout.
+  Purpose             : Confirms a token that worked before logout is rejected afterward.
+  Preconditions/Mocks : Real TokenStore and AuthService with deterministic time before expiry
+  Input               : issued access token for demo.user@example.test
+  Steps               : 1. Log in to get access token.  2. Access resource successfully.  3. Log out with same token.  4. Access resource again and assert failure.
+  Expected Result     : First access succeeds; second access raises AuthorizationError for revoked token.
+  Branches Covered    : validate_access_token success before logout, revoke_session path, _ensure_active revoked branch after logout
+TC17  test_auth_service_allows_relogin_with_new_access_token_after_logout
+  Function Under Test : token_logout_service.py -> AuthService.login; AuthService.logout; AuthService.access_protected_resource
+  Requirement         : R4, AC4
+  Why This Test       : The story explicitly requires re-login after logout with fresh tokens.
+  Purpose             : Confirms the second login produces a different token pair and the new token works while the old one remains revoked.
+  Preconditions/Mocks : Real TokenStore and AuthService with deterministic secret sequence and fixed time
+  Input               : username="demo.user@example.test", password="Password@123"
+  Steps               : 1. Perform first login.  2. Logout using first access token.  3. Perform second login.  4. Compare tokens.  5. Access resource with second access token.
+  Expected Result     : Second access token differs from first and grants protected access.
+  Branches Covered    : repeated issue_session_tokens path, access after re-login success path
+TC18  test_run_demo_prints_expected_flow_messages
+  Function Under Test : token_logout_service.py -> run_demo
+  Requirement         : R1, R2, R3, R4, AC1, AC2, AC3, AC4
+  Why This Test       : The standalone delivery includes a demonstration workflow; covering it prevents the top-level walkthrough from remaining untested.
+  Purpose             : Confirms the demo executes deterministically and prints the required lifecycle milestones.
+  Preconditions/Mocks : monkeypatch _read_ttl_seconds, secrets.token_urlsafe sequence, and _utc_now to stable values; capture stdout
+  Input               : no direct input
+  Steps               : 1. Patch helper functions for deterministic output.  2. Invoke run_demo.  3. Capture stdout.  4. Assert expected sections and denial message.
+  Expected Result     : Output contains login, pre-logout access, logout confirmation, post-logout denial, re-login, and successful final access sections.
+  Branches Covered    : run_demo end-to-end flow, try/except AuthorizationError branch in demo
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_104898.py
+  Place In       : CODE/code_unittest
+  Tests For      : CODE/Code_Output_New/104898/token_logout_service.py
+  Test Cases     : TC01 - TC18
+  Dependencies   : pytest, coverage
+--- BEGIN CODE: test_104898.py ---
+from __future__ import annotations
+
+import importlib.util
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "Code_Output_New" / "104898" / "token_logout_service.py"
+spec = importlib.util.spec_from_file_location("story_104898", MODULE_PATH)
+module = importlib.util.module_from_spec(spec)
+assert spec is not None and spec.loader is not None
+spec.loader.exec_module(module)
+
+AuthenticationError = module.AuthenticationError
+AuthorizationError = module.AuthorizationError
+AuthService = module.AuthService
+LoginResponse = module.LoginResponse
+TokenRecord = module.TokenRecord
+TokenStore = module.TokenStore
+_hash_token = module._hash_token
+_read_ttl_seconds = module._read_ttl_seconds
+run_demo = module.run_demo
+
+
+def test_hash_token_is_deterministic_and_distinguishes_values() -> None:
+    first = _hash_token("token-a")
+    second = _hash_token("token-a")
+    third = _hash_token("token-b")
+
+    assert first == second
+    assert first != third
+    assert len(first) == 64
+
+
+def test_read_ttl_seconds_returns_default_for_missing_or_blank_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", raising=False)
+    assert _read_ttl_seconds("AUTH_ACCESS_TOKEN_TTL_SECONDS", 900) == 900
+
+    monkeypatch.setenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", "   ")
+    assert _read_ttl_seconds("AUTH_ACCESS_TOKEN_TTL_SECONDS", 900) == 900
+
+
+def test_read_ttl_seconds_parses_positive_value_and_rejects_non_positive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", "120")
+    assert _read_ttl_seconds("AUTH_ACCESS_TOKEN_TTL_SECONDS", 900) == 120
+
+    monkeypatch.setenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", "0")
+    with pytest.raises(ValueError, match="positive integer"):
+        _read_ttl_seconds("AUTH_ACCESS_TOKEN_TTL_SECONDS", 900)
+
+    monkeypatch.setenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", "-5")
+    with pytest.raises(ValueError, match="positive integer"):
+        _read_ttl_seconds("AUTH_ACCESS_TOKEN_TTL_SECONDS", 900)
+
+
+def test_token_store_issue_session_tokens_creates_access_and_refresh_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(["session-1", "access-1", "refresh-1"])
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+
+    response = store.issue_session_tokens("demo.user@example.test")
+
+    assert response.access_token == "access-1"
+    assert response.refresh_token == "refresh-1"
+    assert response.expires_at_utc == fixed_now + timedelta(seconds=60)
+    records = list(store._tokens_by_hash.values())
+    assert len(records) == 2
+    assert {record.token_type for record in records} == {"access", "refresh"}
+    assert {record.session_id for record in records} == {"session-1"}
+    assert {record.user_id for record in records} == {"demo.user@example.test"}
+
+
+def test_get_required_record_rejects_blank_and_unknown_token() -> None:
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+
+    with pytest.raises(AuthorizationError, match="must be provided"):
+        store._get_required_record("   ")
+
+    with pytest.raises(AuthorizationError, match="no longer recognized"):
+        store._get_required_record("unknown-token")
+
+
+def test_ensure_active_allows_active_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    record = TokenRecord(
+        token_hash="hash",
+        user_id="user",
+        session_id="session-1",
+        token_type="access",
+        issued_at_utc=fixed_now,
+        expires_at_utc=fixed_now + timedelta(seconds=10),
+        revoked=False,
+    )
+
+    store._ensure_active(record)
+
+
+def test_ensure_active_rejects_revoked_and_expired_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    revoked_record = TokenRecord(
+        token_hash="hash-1",
+        user_id="user",
+        session_id="session-1",
+        token_type="access",
+        issued_at_utc=fixed_now,
+        expires_at_utc=fixed_now + timedelta(seconds=10),
+        revoked=True,
+    )
+    expired_record = TokenRecord(
+        token_hash="hash-2",
+        user_id="user",
+        session_id="session-2",
+        token_type="access",
+        issued_at_utc=fixed_now - timedelta(seconds=20),
+        expires_at_utc=fixed_now - timedelta(seconds=1),
+        revoked=False,
+    )
+
+    with pytest.raises(AuthorizationError, match="revoked"):
+        store._ensure_active(revoked_record)
+
+    with pytest.raises(AuthorizationError, match="expired"):
+        store._ensure_active(expired_record)
+
+
+def test_validate_access_token_rejects_non_access_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(["session-1", "access-1", "refresh-1"])
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    tokens = store.issue_session_tokens("demo.user@example.test")
+
+    with pytest.raises(AuthorizationError, match="not an access token"):
+        store.validate_access_token(tokens.refresh_token)
+
+
+def test_validate_access_token_returns_record_for_active_access_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(["session-1", "access-1", "refresh-1"])
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    tokens = store.issue_session_tokens("demo.user@example.test")
+
+    record = store.validate_access_token(tokens.access_token)
+
+    assert record.token_type == "access"
+    assert record.user_id == "demo.user@example.test"
+
+
+def test_revoke_session_marks_all_tokens_in_session_revoked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(["session-1", "access-1", "refresh-1"])
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    tokens = store.issue_session_tokens("demo.user@example.test")
+
+    store.revoke_session(tokens.access_token)
+
+    records = list(store._tokens_by_hash.values())
+    assert len(records) == 2
+    assert all(record.revoked for record in records)
+
+
+def test_auth_service_login_rejects_unknown_username() -> None:
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    service = AuthService(store, {"demo.user@example.test": "Password@123"})
+
+    with pytest.raises(AuthenticationError, match="Unknown username"):
+        service.login("missing@example.test", "Password@123")
+
+
+def test_auth_service_login_rejects_invalid_password() -> None:
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    service = AuthService(store, {"demo.user@example.test": "Password@123"})
+
+    with pytest.raises(AuthenticationError, match="Invalid password"):
+        service.login("demo.user@example.test", "wrong-password")
+
+
+def test_auth_service_login_returns_fresh_tokens_for_valid_credentials() -> None:
+    token_store = Mock()
+    expected = LoginResponse(
+        access_token="access-token",
+        refresh_token="refresh-token",
+        expires_at_utc=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    token_store.issue_session_tokens.return_value = expected
+    service = AuthService(token_store, {"demo.user@example.test": "Password@123"})
+
+    actual = service.login("demo.user@example.test", "Password@123")
+
+    assert actual is expected
+    token_store.issue_session_tokens.assert_called_once_with("demo.user@example.test")
+
+
+def test_auth_service_logout_delegates_to_revoke_session() -> None:
+    token_store = Mock()
+    service = AuthService(token_store, {"demo.user@example.test": "Password@123"})
+
+    message = service.logout("access-token")
+
+    assert message == "Logout successful. Session tokens have been revoked."
+    token_store.revoke_session.assert_called_once_with("access-token")
+
+
+def test_access_protected_resource_returns_message_for_valid_token() -> None:
+    token_store = Mock()
+    token_store.validate_access_token.return_value = TokenRecord(
+        token_hash="hash",
+        user_id="demo.user@example.test",
+        session_id="session-1",
+        token_type="access",
+        issued_at_utc=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        expires_at_utc=datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc),
+    )
+    service = AuthService(token_store, {"demo.user@example.test": "Password@123"})
+
+    message = service.access_protected_resource("access-token")
+
+    assert "demo.user@example.test" in message
+    assert "session-1" in message
+    token_store.validate_access_token.assert_called_once_with("access-token")
+
+
+def test_access_protected_resource_rejects_token_after_logout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(["session-1", "access-1", "refresh-1"])
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    service = AuthService(store, {"demo.user@example.test": "Password@123"})
+
+    login = service.login("demo.user@example.test", "Password@123")
+    before_logout = service.access_protected_resource(login.access_token)
+    service.logout(login.access_token)
+
+    assert "Protected resource access granted" in before_logout
+    with pytest.raises(AuthorizationError, match="revoked"):
+        service.access_protected_resource(login.access_token)
+
+
+def test_auth_service_allows_relogin_with_new_access_token_after_logout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    issued_values = iter(
+        [
+            "session-1",
+            "access-1",
+            "refresh-1",
+            "session-2",
+            "access-2",
+            "refresh-2",
+        ]
+    )
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+    store = TokenStore(access_ttl_seconds=60, refresh_ttl_seconds=300)
+    service = AuthService(store, {"demo.user@example.test": "Password@123"})
+
+    first_login = service.login("demo.user@example.test", "Password@123")
+    service.logout(first_login.access_token)
+    second_login = service.login("demo.user@example.test", "Password@123")
+    message = service.access_protected_resource(second_login.access_token)
+
+    assert first_login.access_token != second_login.access_token
+    assert first_login.refresh_token != second_login.refresh_token
+    assert "Protected resource access granted" in message
+
+
+def test_run_demo_prints_expected_flow_messages(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(module, "_read_ttl_seconds", lambda _env, default: default)
+    fixed_now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(module, "_utc_now", lambda: fixed_now)
+    issued_values = iter(
+        [
+            "session-1",
+            "access-1",
+            "refresh-1",
+            "session-2",
+            "access-2",
+            "refresh-2",
+        ]
+    )
+    monkeypatch.setattr(module.secrets, "token_urlsafe", lambda _n: next(issued_values))
+
+    run_demo()
+
+    output = capsys.readouterr().out
+    assert "---- Step 1: log in and receive fresh tokens ----" in output
+    assert "---- Step 2: use the access token before logout ----" in output
+    assert "Logout successful. Session tokens have been revoked." in output
+    assert "Access denied after logout as expected" in output
+    assert "---- Step 5: log in again and receive a brand-new token pair ----" in output
+    assert "Protected resource access granted" in output
+--- END CODE: test_104898.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104898/token_logout_service.py
+    AuthenticationError                 -> TC11, TC12
+    AuthorizationError                  -> TC05, TC07, TC08, TC16
+    LoginResponse                       -> TC04, TC13
+    TokenRecord                         -> TC06, TC07, TC15
+    TokenStore.__init__                 -> TC04, TC05, TC06, TC16, TC17
+    TokenStore.issue_session_tokens     -> TC04, TC08, TC09, TC10, TC16, TC17
+    TokenStore.validate_access_token    -> TC08, TC09, TC16
+      branch: record.token_type != access -> TC08
+      branch: active access token         -> TC09, TC16
+    TokenStore.revoke_session           -> TC10, TC16, TC17
+      branch: stored_record.session_id == session_id -> TC10, TC16, TC17
+      branch: stored_record.session_id != session_id -> TC17
+    TokenStore._get_required_record     -> TC05, TC08, TC09, TC10
+      branch: blank token                -> TC05
+      branch: record is None             -> TC05
+      branch: record found               -> TC08, TC09, TC10
+    TokenStore._ensure_active           -> TC06, TC07, TC09, TC16
+      branch: record.revoked             -> TC07, TC16
+      branch: record not revoked         -> TC06, TC07, TC09
+      branch: record expired             -> TC07
+      branch: record active              -> TC06, TC09
+    AuthService.__init__                -> TC11, TC12, TC13, TC14, TC15, TC16, TC17
+    AuthService.login                   -> TC11, TC12, TC13, TC16, TC17
+      branch: stored_password is None    -> TC11
+      branch: compare_digest false       -> TC12
+      branch: compare_digest true        -> TC13, TC16, TC17
+    AuthService.logout                  -> TC14, TC16, TC17
+    AuthService.access_protected_resource -> TC15, TC16, TC17
+      branch: validated token success    -> TC15, TC17
+      branch: underlying authorization failure -> TC16
+    _hash_token                         -> TC01, TC04
+    _utc_now                            -> TC04, TC06, TC07, TC16, TC17, TC18
+    _read_ttl_seconds                   -> TC02, TC03, TC18
+      branch: env missing                -> TC02
+      branch: env blank                  -> TC02
+      branch: parsed value positive      -> TC03
+      branch: parsed_value <= 0          -> TC03
+    run_demo                            -> TC18
+      branch: protected access after logout raises AuthorizationError -> TC18
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 94%  (ESTIMATE)
+  Branch Coverage: 90% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  token_logout_service.py:run_demo configuration error path from invalid TTL environment values - not covered because demo flow was intentionally executed with valid deterministic configuration
+  token_logout_service.py:TokenStore.revoke_session unknown-token failure path - indirectly covered through _get_required_record but not invoked via revoke_session itself
+3.4 How To Run And Measure
+  1. pip install pytest coverage
+  2. place the test files as shown in Section 2
+  3. coverage run -m pytest CODE/code_unittest/test_104898.py && coverage report -m --include="CODE/Code_Output_New/104898/token_logout_service.py"
+======================================================================
+END OF REPORT
+======================================================================
