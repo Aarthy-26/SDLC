@@ -1,0 +1,149 @@
+User Story ID: 129033
+Detected Language: Python 3 (standard library HTTP server) - detected from shebang (`#!/usr/bin/env python3`), Python syntax, dataclasses, typing imports, and `http.server` usage.
+Review Summary: User story details from Azure DevOps could not be fully fetched because the provided work item input was not a valid Azure DevOps URL, so the user story is incomplete and the embedded file header/story comments were used as the only available source of truth. The code is a standalone Python REST API prototype that generally implements the stated endpoints and core happy-path behavior, but it has several enterprise gaps in security, operational robustness, testability, and compliance posture. Based on the available embedded story comments, 7 of 10 inferred requirements are met. The implementation is functional for demonstration purposes, but not production-ready.
+User Story Review:
+  Requirements Met:
+  - Provide `POST /promotions` endpoint - implemented in `PromotionApiHandler.do_POST()` routed via `_handle_request()` to `_create_promotion()`.
+  - Provide `GET /workspaces/{id}/promotions` endpoint - implemented in `PromotionApiHandler.do_GET()` routed via `_get_workspace_promotions()`.
+  - Provide `GET /apps/{appKey}/promotable-types` endpoint - implemented in `PromotionApiHandler.do_GET()` routed via `_get_promotable_types()` when path length is 3.
+  - Provide `GET /apps/{appKey}/promotable-types/{itemType}` endpoint - implemented in `PromotionApiHandler._get_promotable_types()` when path length is 4.
+  - Provide `PUT /apps/{appKey}/promotable-types/{itemType}` endpoint - implemented in `PromotionApiHandler.do_PUT()` routed via `_put_promotable_type()`.
+  - Restrict promotable type registration to Tool Admin - implemented in `PromotionApiHandler._is_tool_admin()` and enforced in `_put_promotable_type()`.
+  - Prevent invalid promotions where source and target workspaces are the same - implemented in `PromotionStore.create_promotion()`.
+  - Prevent duplicate promotions to the same target workspace - implemented in `PromotionStore.create_promotion()`.
+  - Return JSON responses with explicit status/message structures - implemented in `_send_json()` and `_send_error_json()`.
+  - Track promotion history in memory - implemented via `PromotionStore._promotions` and `list_promotions_for_workspace()`.
+  Requirements Missing or Partial:
+  - User story completeness is partial: Azure DevOps work item content was not retrievable because the tool requires a full URL, so ID, state, tags, acceptance criteria, comments, linked items, and attachments were not validated against the code.
+  - Persistence is only in-memory, so promotion history and type registration are lost on restart; if the story expected durable history/registration, this is only partially met in `PromotionStore`.
+  - Authentication/authorization is partial and not enterprise-grade: `X-Role: ToolAdmin` and `X-User` headers are trusted directly without identity validation.
+  - Database refusal behavior is simulated by `item_id` prefixes rather than true persistence/database integration; this is only a placeholder implementation if the story expected actual DB refusal mapping.
+  - No tests are provided for the new endpoint logic or business rules.
+  - No request schema validation beyond manual string presence checks; malformed shapes/types are only partially handled.
+  - No audit logging for sensitive administrative actions such as promotable type registration or promotion events.
+  How to Achieve:
+  - For missing Azure DevOps traceability: provide the full Azure DevOps work item URL and re-run the review so requirements can be mapped precisely.
+  - For durable persistence: replace `PromotionStore` with a repository backed by a database.
+    Code hint:
+    ```python
+    class PromotionRepository(Protocol):
+        def create_promotion(self, record: PromotionRecord) -> PromotionRecord: ...
+        def list_promotions_for_workspace(self, workspace_id: str) -> list[PromotionRecord]: ...
+    ```
+    Inject the repository into the handler/service layer and persist records instead of storing them in process memory.
+  - For real authentication/authorization: validate a bearer token or session through an auth provider and derive user roles server-side instead of trusting `X-Role`.
+    Code hint:
+    ```python
+    def _require_role(self, required_role: str) -> AuthContext:
+        token = self.headers.get("Authorization", "")
+        auth = auth_service.validate_token(token)
+        if required_role not in auth.roles:
+            raise ApiError(403, "Forbidden")
+        return auth
+    ```
+  - For proper request validation: introduce request DTO validation using `pydantic` or equivalent at the HTTP boundary.
+    Code hint:
+    ```python
+    class PromotionRequest(BaseModel):
+        appKey: constr(strip_whitespace=True, min_length=1)
+        itemType: constr(strip_whitespace=True, min_length=1)
+        itemId: constr(strip_whitespace=True, min_length=1)
+        fromWorkspaceId: constr(strip_whitespace=True, min_length=1)
+        toWorkspaceId: constr(strip_whitespace=True, min_length=1)
+    ```
+  - For test coverage: add `pytest` unit tests for `PromotionStore.create_promotion()` and endpoint tests for each route and error case.
+    Code hint:
+    ```python
+    def test_create_promotion_rejects_same_workspace():
+        store = PromotionStore()
+        ...
+        with pytest.raises(ApiError):
+            store.create_promotion(...)
+    ```
+  - For audit logging: add structured logging around promotion creation and admin registration, including actor, action, target, outcome, and timestamp.
+    Code hint:
+    ```python
+    logger.info("promotion_created", extra={"actor": actor, "app_key": app_key, "item_id": item_id})
+    ```
+  Scope Creep:
+  - CLI host/port parsing and sample curl output in `main()` are not explicitly tied to the inferred user story requirements.
+  - Seed data insertion in `seed_data()` introduces default app/type registration not explicitly requested by the story.
+Findings:
+Issue: Azure DevOps user story could not be fully validated because the required reader tool was invoked with a non-URL work item identifier, so acceptance criteria, comments, links, and attachments were unavailable.
+Severity: High
+Recommendation: Provide the full Azure DevOps work item URL so the complete work item can be fetched and requirements traceability can be verified accurately.
+Compliance Impact: Requirements traceability and SDLC auditability are incomplete.
+
+Issue: The API trusts `X-User` and `X-Role` headers directly for identity and authorization.
+Severity: High
+Recommendation: Replace header trust with authenticated identity derived from signed tokens, mTLS, or upstream trusted auth middleware, and perform server-side role validation.
+Compliance Impact: Broken access control risk; SOC2 access control expectations not met.
+
+Issue: Internal server errors are returned to clients with raw exception text in `_handle_request()`.
+Severity: High
+Recommendation: Return a generic 500 message to clients and log detailed diagnostics on the server side only.
+Compliance Impact: May leak internal implementation details, violating secure error-handling policy and SOC2 expectations.
+
+Issue: The implementation uses in-memory global state (`STORE`) with `ThreadingHTTPServer` and no synchronization.
+Severity: High
+Recommendation: Protect shared mutable state with locks or move to a thread-safe persistence layer/service.
+Compliance Impact: Concurrency defects may corrupt audit/history data and undermine integrity controls.
+
+Issue: No transport security, security headers, CSRF strategy, or hardened HTTP configuration are present.
+Severity: Medium
+Recommendation: Deploy behind HTTPS, set appropriate security headers, and define explicit API security controls at the gateway or framework layer.
+Compliance Impact: Transport/configuration controls not demonstrably met.
+
+Issue: `_handle_request()` is a long routing method with multiple branch conditions, reducing maintainability.
+Severity: Medium
+Recommendation: Refactor routing into smaller route-matching helpers or adopt a framework such as FastAPI/Flask with declarative route handlers.
+Compliance Impact: Maintainability issue; no direct regulatory impact.
+
+Issue: Request validation is manual and shallow; types, allowed patterns, and payload schema are not strongly validated.
+Severity: Medium
+Recommendation: Validate request bodies with a schema/model library and reject unexpected fields or invalid formats.
+Compliance Impact: Input validation control is only partially met.
+
+Issue: No automated tests are included for endpoint behavior, authorization, duplicate detection, or error mapping.
+Severity: Medium
+Recommendation: Add unit and integration tests covering happy paths and error scenarios from the user story.
+Compliance Impact: SDLC quality gate and change assurance are weakened.
+
+Issue: Logging uses `sys.stderr.write` and `print` instead of a structured logging framework with levels and correlation IDs.
+Severity: Medium
+Recommendation: Use Python `logging` with structured fields, request correlation IDs, and separate audit/security logs.
+Compliance Impact: SOC2 auditability and operational traceability are only partially met.
+
+Issue: Global singleton store and direct infrastructure usage create tight coupling and reduce testability.
+Severity: Medium
+Recommendation: Inject store/service dependencies into handlers or application factories to enable mocking and cleaner architecture.
+Compliance Impact: No direct regulatory impact, but reduces maintainability and verifiability.
+
+Issue: Seed data in `seed_data()` can create hidden startup behavior not governed by configuration.
+Severity: Low
+Recommendation: Move bootstrap/demo data behind an explicit development-only flag or fixture setup.
+Compliance Impact: Minor configuration governance concern.
+
+Issue: Public classes and functions mostly lack docstrings beyond selected class comments.
+Severity: Low
+Recommendation: Add concise docstrings for public functions, request handlers, and domain models following PEP 257.
+Compliance Impact: Documentation standard partially met.
+
+Issue: Unused import `parse_qs` is present.
+Severity: Low
+Recommendation: Remove unused imports to keep the module clean and lint-compliant.
+Compliance Impact: None.
+Code Quality Score: 6.9/10
+Security Assessment: Multiple security concerns were identified: direct trust of caller-supplied authorization headers, raw exception disclosure in 500 responses, and unsynchronized shared mutable state under a threaded server. No hardcoded credentials were present in the reviewed source file itself, and no SQL/command injection was found because there is no database or shell execution in this implementation. Input validation is only basic and should be strengthened.
+Compliance Checklist:
+- User story traceability: Not fully met (full Azure DevOps work item not available)
+- Python style baseline (PEP 8/PEP 257): Partially met
+- Input validation: Partially met
+- Authentication/authorization: Not met for enterprise use
+- Secure error handling: Not met
+- Logging/audit trail: Partially met
+- Test coverage for business logic: Not met
+- Configuration hygiene: Partially met
+- SOC2 access control/auditability: Partially met to not met
+- GDPR/PCI/HIPAA specific violations: None evident from this code alone, but secure operational controls are insufficiently demonstrated
+Audit Log Reference: 2026-12-13-129033-001
