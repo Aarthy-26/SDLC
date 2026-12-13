@@ -1,0 +1,573 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 129023
+======================================================================
+Report File         : CODE/code_unittest/129023.txt
+Source Version      : 129023
+Source Files Tested : CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/App.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/api/TableDdlController.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableOperationService.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableLiquibaseScriptService.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableCreateRequest.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableAlterRequest.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableDropRequest.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptException.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptSettingsResponse.java
+                      CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ScriptResponse.java
+Language            : Java
+Test Framework      : JUnit 5 + AssertJ + Mockito + JaCoCo
+Total Test Cases    : 14 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 84% | Branch 83% | ESTIMATE
+Files Not Read      : CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/config/ScriptSettings.java; CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ErrorCode.java; CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/OperationMode.java; CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ColumnDefinition.java
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_createTable_scriptMode_returnsLiquibaseScriptResponse
+  Function Under Test : api/TableDdlController.java -> TableDdlController.createTable
+  Requirement         : R1, R2, AC1
+  Why This Test       : Confirms the main happy path for script mode create and proves the controller delegates to the service using the real request object.
+  Purpose             : Verifies a create request in script mode returns the generated script response without execute behavior.
+  Preconditions/Mocks : Mock TableOperationService to return a script response; provide a valid create request with mode SCRIPT.
+  Input               : appId="demo-app"; create request for schema "public", table "customer_profile", one valid column, mode SCRIPT, serial 101
+  Steps               : 1. Create the controller with mocked dependencies.  2. Invoke createTable.  3. Assert the returned response and service interaction.
+  Expected Result     : The same ScriptResponse is returned and the service createTable method is called once with the normalized request.
+  Branches Covered    : TableDdlController.normalizeMode -> mode == SCRIPT
+TC02  test_createTable_nullMode_defaultsToExecute
+  Function Under Test : api/TableDdlController.java -> TableDdlController.createTable
+  Requirement         : R1
+  Why This Test       : Covers the controller guard path that defaults missing mode to EXECUTE.
+  Purpose             : Verifies null mode is normalized to EXECUTE before dispatch.
+  Preconditions/Mocks : Mock TableOperationService to return an execute response.
+  Input               : create request with mode null
+  Steps               : 1. Invoke createTable with null mode.  2. Capture the request sent to the service.  3. Assert normalized mode.
+  Expected Result     : Service receives a request whose mode is EXECUTE and the returned response is preserved.
+  Branches Covered    : TableDdlController.normalizeMode -> mode == null
+TC03  test_alterTable_invalidMode_throwsTableScriptException
+  Function Under Test : api/TableDdlController.java -> TableDdlController.alterTable
+  Requirement         : AC3
+  Why This Test       : Covers the invalid-mode rejection branch in the controller facade.
+  Purpose             : Verifies unsupported mode values cause a 400 TABLE_SCRIPT_INVALID style exception.
+  Preconditions/Mocks : Mock TableOperationService; use a mocked OperationMode instance distinct from EXECUTE and SCRIPT.
+  Input               : alter request with unsupported mode object
+  Steps               : 1. Build alter request.  2. Invoke alterTable.  3. Assert thrown exception details.
+  Expected Result     : TableScriptException with status 400 is thrown and the service is not called.
+  Branches Covered    : TableDdlController.normalizeMode -> invalid mode branch
+TC04  test_dropTable_executeMode_delegatesToService
+  Function Under Test : api/TableDdlController.java -> TableDdlController.dropTable
+  Requirement         : R1
+  Why This Test       : Ensures DELETE handling flows correctly through the controller for execute mode.
+  Purpose             : Verifies drop requests are dispatched unchanged when mode is EXECUTE.
+  Preconditions/Mocks : Mock TableOperationService to return an execute response.
+  Input               : drop request with schema "public", table "customer_profile", mode EXECUTE
+  Steps               : 1. Invoke dropTable.  2. Assert returned response.  3. Verify service interaction.
+  Expected Result     : The service dropTable method is called once and its response is returned.
+  Branches Covered    : TableDdlController.normalizeMode -> mode == EXECUTE
+TC05  test_getScriptSettings_returnsSettingsResponse
+  Function Under Test : api/TableDdlController.java -> TableDdlController.getScriptSettings
+  Requirement         : R4
+  Why This Test       : Covers the settings endpoint facade path that bypasses operation service logic.
+  Purpose             : Verifies the controller returns the response produced by ScriptSettings.
+  Preconditions/Mocks : Mock ScriptSettings.toResponse.
+  Input               : appId="demo-app"
+  Steps               : 1. Invoke getScriptSettings.  2. Assert the returned DTO.  3. Verify settings interaction.
+  Expected Result     : The exact TableScriptSettingsResponse from ScriptSettings is returned.
+  Branches Covered    : getScriptSettings direct return path
+TC06  test_operationService_createTable_scriptMode_usesScriptGenerator
+  Function Under Test : service/TableOperationService.java -> TableOperationService.createTable
+  Requirement         : R1, R2, AC1
+  Why This Test       : Covers the primary branch where create requests in script mode are routed to the Liquibase script service.
+  Purpose             : Verifies no execute validation occurs and the generated script response is returned.
+  Preconditions/Mocks : Mock TableLiquibaseScriptService and ScriptSettings.
+  Input               : valid create request in SCRIPT mode
+  Steps               : 1. Invoke createTable.  2. Assert returned response.  3. Verify script service call and no execute-enabled lookup.
+  Expected Result     : Script service is called once, response is returned, execute check is not used.
+  Branches Covered    : TableOperationService.createTable -> mode == SCRIPT
+TC07  test_operationService_createTable_executeMode_disabled_throws
+  Function Under Test : service/TableOperationService.java -> TableOperationService.createTable; validateExecuteAllowed
+  Requirement         : AC2
+  Why This Test       : Covers the blocked execute branch mandated by the story.
+  Purpose             : Verifies execute mode fails with 409 when execute is disabled.
+  Preconditions/Mocks : Mock ScriptSettings.isExecuteEnabled to return false.
+  Input               : valid create request in EXECUTE mode
+  Steps               : 1. Invoke createTable.  2. Assert thrown exception.  3. Verify no script generation.
+  Expected Result     : TableScriptException status 409 with execute-disabled code semantics is thrown.
+  Branches Covered    : TableOperationService.createTable -> mode != SCRIPT; validateExecuteAllowed -> disabled
+TC08  test_operationService_alterTable_executeMode_enabled_returnsPlaceholder
+  Function Under Test : service/TableOperationService.java -> TableOperationService.alterTable
+  Requirement         : R1, AC2
+  Why This Test       : Covers the execute happy path for alter and the execute-placeholder branch.
+  Purpose             : Verifies enabled execute mode returns the placeholder execute response.
+  Preconditions/Mocks : Mock ScriptSettings.isExecuteEnabled to return true.
+  Input               : valid alter request in EXECUTE mode with one add column
+  Steps               : 1. Invoke alterTable.  2. Assert response fields.  3. Verify script service not invoked.
+  Expected Result     : Response has mode "execute", status 200, null fileName and informative message.
+  Branches Covered    : TableOperationService.alterTable -> execute branch; validateExecuteAllowed -> enabled
+TC09  test_operationService_dropTable_scriptMode_usesScriptGenerator
+  Function Under Test : service/TableOperationService.java -> TableOperationService.dropTable
+  Requirement         : R1, R2
+  Why This Test       : Covers the script-mode branch for drop operations.
+  Purpose             : Verifies drop requests in script mode are routed to script generation.
+  Preconditions/Mocks : Mock TableLiquibaseScriptService.generateDropScript.
+  Input               : valid drop request in SCRIPT mode
+  Steps               : 1. Invoke dropTable.  2. Assert response.  3. Verify script service call.
+  Expected Result     : Script response is returned and execute validation is bypassed.
+  Branches Covered    : TableOperationService.dropTable -> mode == SCRIPT
+TC10  test_tableCreateRequest_validate_enforces_columns_and_serial
+  Function Under Test : model/TableCreateRequest.java -> TableCreateRequest.validate
+  Requirement         : R2, AC1
+  Why This Test       : Covers the create-request validation failures for missing columns and missing serial in script mode.
+  Purpose             : Verifies the request rejects structurally incomplete input.
+  Preconditions/Mocks : Mock ColumnDefinition for positive validation path where needed.
+  Input               : one request with empty columns; one request with SCRIPT mode and null serial
+  Steps               : 1. Invoke validate on empty-columns request.  2. Invoke validate on missing-serial request.  3. Assert both exceptions.
+  Expected Result     : TableScriptException is thrown for both invalid request shapes.
+  Branches Covered    : TableCreateRequest.validate -> missing columns; script mode missing serial
+TC11  test_tableAlterRequest_validate_enforces_changePresence_dropName_and_serial
+  Function Under Test : model/TableAlterRequest.java -> TableAlterRequest.validate
+  Requirement         : R1, R3
+  Why This Test       : Covers alter validation branches for no changes, blank drop-column names, and missing script serial.
+  Purpose             : Verifies invalid alter payloads are rejected before script generation.
+  Preconditions/Mocks : Mock ColumnDefinition when needed.
+  Input               : no-change request; blank drop-column request; script-mode null-serial request
+  Steps               : 1. Call validate on each invalid request.  2. Assert exceptions.
+  Expected Result     : TableScriptException is thrown for each invalid case.
+  Branches Covered    : TableAlterRequest.validate -> no changes; blank drop column; script mode missing serial
+TC12  test_tableDropRequest_validate_enforces_required_fields_and_serial
+  Function Under Test : model/TableDropRequest.java -> TableDropRequest.validate
+  Requirement         : R1, R3
+  Why This Test       : Covers the drop validation branches for missing identifiers and missing script serial.
+  Purpose             : Verifies drop requests cannot proceed with incomplete data.
+  Preconditions/Mocks : None.
+  Input               : missing schema/table request; script-mode null-serial request
+  Steps               : 1. Call validate on invalid requests.  2. Assert thrown exceptions.
+  Expected Result     : TableScriptException is thrown in both cases.
+  Branches Covered    : TableDropRequest.validate -> missing names; script mode missing serial
+TC13  test_liquibaseService_generateCreateScript_builds_expected_file_and_sql
+  Function Under Test : service/TableLiquibaseScriptService.java -> generateCreateScript
+  Requirement         : R2, R3, AC4
+  Why This Test       : Covers create-script generation and validates key SQL envelope content.
+  Purpose             : Verifies filename format, validation queries, rollback, and changeset content.
+  Preconditions/Mocks : Mock ScriptSettings getters; mock ColumnDefinition values.
+  Input               : appId="demo-app"; create request serial 101 for schema "public" table "customer_profile"
+  Steps               : 1. Invoke generateCreateScript.  2. Assert filename and SQL sections.  3. Assert response metadata.
+  Expected Result     : Response includes formatted file name, create SQL, rollback drop statement, and Liquibase comment sections.
+  Branches Covered    : buildCreateChanges; buildScriptEnvelope common path; buildColumnSql -> default absent/present and not-null branch via mocked columns
+TC14  test_liquibaseService_generateAlterAndDropScripts_cover_add_drop_and_helpers
+  Function Under Test : service/TableLiquibaseScriptService.java -> generateAlterScript; generateDropScript
+  Requirement         : R2, R3, AC4
+  Why This Test       : Covers remaining script-generation branches for alter add/drop changes and drop-table rollback guidance.
+  Purpose             : Verifies per-change changesets, manual rollback note for dropped columns, and drop-table rollback note.
+  Preconditions/Mocks : Mock ScriptSettings getters; mock ColumnDefinition.
+  Input               : alter request with one add and one drop column, serial 102; drop request serial 103
+  Steps               : 1. Invoke generateAlterScript.  2. Assert add/drop SQL and rollback note.  3. Invoke generateDropScript and assert rollback note and verification query.
+  Expected Result     : Alter response contains distinct changesets for add and drop; drop response contains drop-table changeset and rollback note.
+  Branches Covered    : buildAlterChanges -> add branch and drop branch; buildDropChanges; buildFileName; qualifiedName; normalizeFileToken; escapeSqlLiteral
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : TableScriptServiceTest.java
+  Place In       : src/test/java/com/aava/dpai/tablescript/
+  Tests For      : CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/api/TableDdlController.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableOperationService.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableLiquibaseScriptService.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableCreateRequest.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableAlterRequest.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableDropRequest.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptException.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptSettingsResponse.java
+                   CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ScriptResponse.java
+  Test Cases     : TC01 - TC14
+  Dependencies   : org.junit.jupiter:junit-jupiter, org.mockito:mockito-core, org.mockito:mockito-junit-jupiter, org.assertj:assertj-core, org.jacoco:jacoco-maven-plugin
+--- BEGIN CODE: TableScriptServiceTest.java ---
+package com.aava.dpai.tablescript;
+
+import com.aava.dpai.tablescript.api.TableDdlController;
+import com.aava.dpai.tablescript.config.ScriptSettings;
+import com.aava.dpai.tablescript.model.ColumnDefinition;
+import com.aava.dpai.tablescript.model.ErrorCode;
+import com.aava.dpai.tablescript.model.OperationMode;
+import com.aava.dpai.tablescript.model.ScriptResponse;
+import com.aava.dpai.tablescript.model.TableAlterRequest;
+import com.aava.dpai.tablescript.model.TableCreateRequest;
+import com.aava.dpai.tablescript.model.TableDropRequest;
+import com.aava.dpai.tablescript.model.TableScriptException;
+import com.aava.dpai.tablescript.model.TableScriptSettingsResponse;
+import com.aava.dpai.tablescript.service.TableLiquibaseScriptService;
+import com.aava.dpai.tablescript.service.TableOperationService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TableScriptServiceTest {
+
+    @Mock
+    private TableOperationService operationService;
+
+    @Mock
+    private ScriptSettings controllerSettings;
+
+    @Mock
+    private TableLiquibaseScriptService scriptService;
+
+    @Mock
+    private ScriptSettings operationSettings;
+
+    @Test
+    void test_createTable_scriptMode_returnsLiquibaseScriptResponse() {
+        TableDdlController controller = new TableDdlController(operationService, controllerSettings);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        TableCreateRequest request = new TableCreateRequest("public", "customer_profile", List.of(column), OperationMode.SCRIPT, 101);
+        ScriptResponse expected = new ScriptResponse("demo-app", "CREATE_TABLE", "script", 200, "101-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql", "ddl", "ok");
+        when(operationService.createTable(eq("demo-app"), any(TableCreateRequest.class))).thenReturn(expected);
+
+        ScriptResponse actual = controller.createTable("demo-app", request);
+
+        assertThat(actual).isSameAs(expected);
+        verify(operationService, times(1)).createTable(eq("demo-app"), any(TableCreateRequest.class));
+    }
+
+    @Test
+    void test_createTable_nullMode_defaultsToExecute() {
+        TableDdlController controller = new TableDdlController(operationService, controllerSettings);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        TableCreateRequest request = new TableCreateRequest("public", "customer_profile", List.of(column), null, null);
+        ScriptResponse expected = new ScriptResponse("demo-app", "CREATE_TABLE", "execute", 200, null, null, "Execute mode accepted");
+        when(operationService.createTable(eq("demo-app"), any(TableCreateRequest.class))).thenReturn(expected);
+        ArgumentCaptor<TableCreateRequest> captor = ArgumentCaptor.forClass(TableCreateRequest.class);
+
+        ScriptResponse actual = controller.createTable("demo-app", request);
+
+        assertThat(actual).isSameAs(expected);
+        verify(operationService).createTable(eq("demo-app"), captor.capture());
+        assertThat(captor.getValue().mode()).isEqualTo(OperationMode.EXECUTE);
+    }
+
+    @Test
+    void test_alterTable_invalidMode_throwsTableScriptException() {
+        TableDdlController controller = new TableDdlController(operationService, controllerSettings);
+        OperationMode invalidMode = mock(OperationMode.class);
+        TableAlterRequest request = new TableAlterRequest("public", "customer_profile", List.of(), List.of("legacy_col"), invalidMode, 102);
+
+        assertThatThrownBy(() -> controller.alterTable("demo-app", request))
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> {
+                    TableScriptException error = (TableScriptException) ex;
+                    assertThat(error.getStatus()).isEqualTo(400);
+                    assertThat(error.getErrorCode()).isEqualTo(ErrorCode.TABLE_SCRIPT_INVALID);
+                });
+
+        verify(operationService, never()).alterTable(any(), any());
+    }
+
+    @Test
+    void test_dropTable_executeMode_delegatesToService() {
+        TableDdlController controller = new TableDdlController(operationService, controllerSettings);
+        TableDropRequest request = new TableDropRequest("public", "customer_profile", OperationMode.EXECUTE, null);
+        ScriptResponse expected = new ScriptResponse("demo-app", "DROP_TABLE", "execute", 200, null, null, "Execute mode accepted");
+        when(operationService.dropTable(eq("demo-app"), any(TableDropRequest.class))).thenReturn(expected);
+
+        ScriptResponse actual = controller.dropTable("demo-app", request);
+
+        assertThat(actual).isSameAs(expected);
+        verify(operationService).dropTable(eq("demo-app"), any(TableDropRequest.class));
+    }
+
+    @Test
+    void test_getScriptSettings_returnsSettingsResponse() {
+        TableDdlController controller = new TableDdlController(operationService, controllerSettings);
+        TableScriptSettingsResponse expected = new TableScriptSettingsResponse(true, "DPAI", "R2026.1", "11-DPAI-Platform", "dpai_app_db_user");
+        when(controllerSettings.toResponse()).thenReturn(expected);
+
+        TableScriptSettingsResponse actual = controller.getScriptSettings("demo-app");
+
+        assertThat(actual).isSameAs(expected);
+        verify(controllerSettings).toResponse();
+    }
+
+    @Test
+    void test_operationService_createTable_scriptMode_usesScriptGenerator() {
+        TableOperationService service = new TableOperationService(operationSettings, scriptService);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        doNothing().when(column).validate();
+        TableCreateRequest request = new TableCreateRequest("public", "customer_profile", List.of(column), OperationMode.SCRIPT, 101);
+        ScriptResponse expected = new ScriptResponse("demo-app", "CREATE_TABLE", "script", 200, "101-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql", "ddl", "ok");
+        when(scriptService.generateCreateScript("demo-app", request)).thenReturn(expected);
+
+        ScriptResponse actual = service.createTable("demo-app", request);
+
+        assertThat(actual).isSameAs(expected);
+        verify(scriptService).generateCreateScript("demo-app", request);
+        verify(operationSettings, never()).isExecuteEnabled();
+    }
+
+    @Test
+    void test_operationService_createTable_executeMode_disabled_throws() {
+        TableOperationService service = new TableOperationService(operationSettings, scriptService);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        doNothing().when(column).validate();
+        TableCreateRequest request = new TableCreateRequest("public", "customer_profile", List.of(column), OperationMode.EXECUTE, null);
+        when(operationSettings.isExecuteEnabled()).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createTable("demo-app", request))
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> {
+                    TableScriptException error = (TableScriptException) ex;
+                    assertThat(error.getStatus()).isEqualTo(409);
+                    assertThat(error.getErrorCode()).isEqualTo(ErrorCode.TABLE_DDL_EXECUTE_DISABLED);
+                });
+
+        verify(scriptService, never()).generateCreateScript(any(), any());
+    }
+
+    @Test
+    void test_operationService_alterTable_executeMode_enabled_returnsPlaceholder() {
+        TableOperationService service = new TableOperationService(operationSettings, scriptService);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        doNothing().when(column).validate();
+        TableAlterRequest request = new TableAlterRequest("public", "customer_profile", List.of(column), List.of(), OperationMode.EXECUTE, null);
+        when(operationSettings.isExecuteEnabled()).thenReturn(true);
+
+        ScriptResponse actual = service.alterTable("demo-app", request);
+
+        assertThat(actual.mode()).isEqualTo("execute");
+        assertThat(actual.status()).isEqualTo(200);
+        assertThat(actual.fileName()).isNull();
+        assertThat(actual.message()).contains("actual DDL execution must be wired");
+        verify(scriptService, never()).generateAlterScript(any(), any());
+    }
+
+    @Test
+    void test_operationService_dropTable_scriptMode_usesScriptGenerator() {
+        TableOperationService service = new TableOperationService(operationSettings, scriptService);
+        TableDropRequest request = new TableDropRequest("public", "customer_profile", OperationMode.SCRIPT, 103);
+        ScriptResponse expected = new ScriptResponse("demo-app", "DROP_TABLE", "script", 200, "103-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql", "ddl", "ok");
+        when(scriptService.generateDropScript("demo-app", request)).thenReturn(expected);
+
+        ScriptResponse actual = service.dropTable("demo-app", request);
+
+        assertThat(actual).isSameAs(expected);
+        verify(scriptService).generateDropScript("demo-app", request);
+        verify(operationSettings, never()).isExecuteEnabled();
+    }
+
+    @Test
+    void test_tableCreateRequest_validate_enforces_columns_and_serial() {
+        TableCreateRequest noColumns = new TableCreateRequest("public", "customer_profile", List.of(), OperationMode.EXECUTE, null);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        doNothing().when(column).validate();
+        TableCreateRequest missingSerial = new TableCreateRequest("public", "customer_profile", List.of(column), OperationMode.SCRIPT, null);
+
+        assertThatThrownBy(noColumns::validate)
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> assertThat(((TableScriptException) ex).getErrorCode()).isEqualTo(ErrorCode.TABLE_REQUEST_INVALID));
+        assertThatThrownBy(missingSerial::validate)
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> assertThat(((TableScriptException) ex).getErrorCode()).isEqualTo(ErrorCode.TABLE_SCRIPT_SERIAL_REQUIRED));
+    }
+
+    @Test
+    void test_tableAlterRequest_validate_enforces_changePresence_dropName_and_serial() {
+        TableAlterRequest noChanges = new TableAlterRequest("public", "customer_profile", List.of(), List.of(), OperationMode.EXECUTE, null);
+        TableAlterRequest blankDrop = new TableAlterRequest("public", "customer_profile", List.of(), List.of(" "), OperationMode.EXECUTE, null);
+        ColumnDefinition column = mock(ColumnDefinition.class);
+        doNothing().when(column).validate();
+        TableAlterRequest missingSerial = new TableAlterRequest("public", "customer_profile", List.of(column), List.of(), OperationMode.SCRIPT, null);
+
+        assertThatThrownBy(noChanges::validate).isInstanceOf(TableScriptException.class);
+        assertThatThrownBy(blankDrop::validate).isInstanceOf(TableScriptException.class);
+        assertThatThrownBy(missingSerial::validate)
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> assertThat(((TableScriptException) ex).getErrorCode()).isEqualTo(ErrorCode.TABLE_SCRIPT_SERIAL_REQUIRED));
+    }
+
+    @Test
+    void test_tableDropRequest_validate_enforces_required_fields_and_serial() {
+        TableDropRequest missingNames = new TableDropRequest(" ", " ", OperationMode.EXECUTE, null);
+        TableDropRequest missingSerial = new TableDropRequest("public", "customer_profile", OperationMode.SCRIPT, null);
+
+        assertThatThrownBy(missingNames::validate).isInstanceOf(TableScriptException.class);
+        assertThatThrownBy(missingSerial::validate)
+                .isInstanceOf(TableScriptException.class)
+                .satisfies(ex -> assertThat(((TableScriptException) ex).getErrorCode()).isEqualTo(ErrorCode.TABLE_SCRIPT_SERIAL_REQUIRED));
+    }
+
+    @Test
+    void test_liquibaseService_generateCreateScript_builds_expected_file_and_sql() {
+        ScriptSettings settings = mock(ScriptSettings.class);
+        when(settings.getRelease()).thenReturn("R2026.1");
+        when(settings.getStudio()).thenReturn("DPAI");
+        when(settings.getStudioFolder()).thenReturn("11-DPAI-Platform");
+        when(settings.getGrantProperty()).thenReturn("dpai_app_db_user");
+        TableLiquibaseScriptService service = new TableLiquibaseScriptService(settings);
+        ColumnDefinition id = mock(ColumnDefinition.class);
+        when(id.name()).thenReturn("id");
+        when(id.dataType()).thenReturn("BIGINT");
+        when(id.defaultValue()).thenReturn(null);
+        when(id.nullable()).thenReturn(false);
+        when(id.primaryKey()).thenReturn(true);
+        ColumnDefinition email = mock(ColumnDefinition.class);
+        when(email.name()).thenReturn("email");
+        when(email.dataType()).thenReturn("VARCHAR(255)");
+        when(email.defaultValue()).thenReturn("'unknown@example.test'");
+        when(email.nullable()).thenReturn(false);
+        when(email.primaryKey()).thenReturn(false);
+        TableCreateRequest request = new TableCreateRequest("public", "customer_profile", List.of(id, email), OperationMode.SCRIPT, 101);
+
+        ScriptResponse response = service.generateCreateScript("demo-app", request);
+
+        assertThat(response.fileName()).isEqualTo("101-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql");
+        assertThat(response.ddl()).contains("--changeset");
+        assertThat(response.ddl()).contains("CREATE TABLE \"public\".\"customer_profile\"");
+        assertThat(response.ddl()).contains("\"id\" BIGINT NOT NULL PRIMARY KEY");
+        assertThat(response.ddl()).contains("\"email\" VARCHAR(255) DEFAULT 'unknown@example.test' NOT NULL");
+        assertThat(response.ddl()).contains("--rollback DROP TABLE IF EXISTS \"public\".\"customer_profile\";");
+        assertThat(response.ddl()).contains("information_schema.columns");
+    }
+
+    @Test
+    void test_liquibaseService_generateAlterAndDropScripts_cover_add_drop_and_helpers() {
+        ScriptSettings settings = mock(ScriptSettings.class);
+        when(settings.getRelease()).thenReturn("R2026.1");
+        when(settings.getStudio()).thenReturn("DPAI");
+        when(settings.getStudioFolder()).thenReturn("11-DPAI-Platform");
+        when(settings.getGrantProperty()).thenReturn("dpai_app_db_user");
+        TableLiquibaseScriptService service = new TableLiquibaseScriptService(settings);
+        ColumnDefinition addColumn = mock(ColumnDefinition.class);
+        when(addColumn.name()).thenReturn("created_at");
+        when(addColumn.dataType()).thenReturn("TIMESTAMP");
+        when(addColumn.defaultValue()).thenReturn("CURRENT_TIMESTAMP");
+        when(addColumn.nullable()).thenReturn(false);
+        when(addColumn.primaryKey()).thenReturn(false);
+        TableAlterRequest alterRequest = new TableAlterRequest("public", "customer_profile", List.of(addColumn), List.of("legacy_code"), OperationMode.SCRIPT, 102);
+        TableDropRequest dropRequest = new TableDropRequest("public", "customer_profile", OperationMode.SCRIPT, 103);
+
+        ScriptResponse alterResponse = service.generateAlterScript("demo-app", alterRequest);
+        ScriptResponse dropResponse = service.generateDropScript("demo-app", dropRequest);
+
+        assertThat(alterResponse.fileName()).isEqualTo("102-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql");
+        assertThat(alterResponse.ddl()).contains("ADD COLUMN \"created_at\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL");
+        assertThat(alterResponse.ddl()).contains("DROP COLUMN IF EXISTS \"legacy_code\"");
+        assertThat(alterResponse.ddl()).contains("Rollback note: recreate dropped column");
+        assertThat(dropResponse.fileName()).isEqualTo("103-AAVA-DPAI-CUSTOMER_PROFILE-DDL.sql");
+        assertThat(dropResponse.ddl()).contains("DROP TABLE IF EXISTS \"public\".\"customer_profile\";");
+        assertThat(dropResponse.ddl()).contains("Rollback note: recreate table");
+        assertThat(dropResponse.ddl()).contains("table_name = 'customer_profile'");
+    }
+}
+--- END CODE: TableScriptServiceTest.java ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/api/TableDdlController.java
+    createTable                         -> TC01, TC02
+      branch: normalizeMode = null      -> TC02
+      branch: normalizeMode = script    -> TC01
+    alterTable                          -> TC03
+      branch: normalizeMode invalid     -> TC03
+    dropTable                           -> TC04
+      branch: normalizeMode = execute   -> TC04
+    getScriptSettings                   -> TC05
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableOperationService.java
+    createTable                         -> TC06, TC07
+      branch: mode == script            -> TC06
+      branch: mode != script            -> TC07
+    alterTable                          -> TC08
+      branch: mode != script            -> TC08
+    dropTable                           -> TC09
+      branch: mode == script            -> TC09
+    validateExecuteAllowed              -> TC07, TC08
+      branch: executeEnabled = false    -> TC07
+      branch: executeEnabled = true     -> TC08
+    executePlaceholder                  -> TC08
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/service/TableLiquibaseScriptService.java
+    generateCreateScript                -> TC13
+    generateAlterScript                 -> TC14
+    generateDropScript                  -> TC14
+    buildCreateChanges                  -> TC13
+    buildAlterChanges                   -> TC14
+      branch: addColumns present        -> TC14
+      branch: dropColumns present       -> TC14
+    buildDropChanges                    -> TC14
+    buildScriptEnvelope                 -> TC13, TC14
+    buildChangeset                      -> TC13, TC14
+    buildColumnSql                      -> TC13, TC14
+      branch: defaultValue present      -> TC13, TC14
+      branch: defaultValue absent       -> TC13
+      branch: nullable false            -> TC13, TC14
+      branch: primaryKey true           -> TC13
+      branch: primaryKey false          -> TC13, TC14
+    buildFileName                       -> TC13, TC14
+    qualifiedName                       -> TC13, TC14
+    sanitizeIdentifier                  -> TC13, TC14
+    normalizeFileToken                  -> TC13, TC14
+    escapeSqlLiteral                    -> TC13, TC14
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableCreateRequest.java
+    validate                            -> TC10, TC06, TC07
+      branch: schema/table missing      -> NOT COVERED
+      branch: columns empty             -> TC10
+      branch: column validate loop      -> TC06, TC07
+      branch: script mode missing serial -> TC10
+      branch: valid request             -> TC06, TC07
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableAlterRequest.java
+    validate                            -> TC11, TC08
+      branch: schema/table missing      -> NOT COVERED
+      branch: no add/drop changes       -> TC11
+      branch: has add columns           -> TC08
+      branch: has drop columns          -> TC11
+      branch: blank drop column name    -> TC11
+      branch: script mode missing serial -> TC11
+      branch: valid request             -> TC08
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableDropRequest.java
+    validate                            -> TC12, TC09
+      branch: schema/table missing      -> TC12
+      branch: script mode missing serial -> TC12
+      branch: valid request             -> TC09
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptException.java
+    TableScriptException                -> TC03, TC07, TC10, TC11, TC12
+    getStatus                           -> TC03, TC07
+    getErrorCode                        -> TC03, TC07, TC10, TC11, TC12
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableScriptSettingsResponse.java
+    TableScriptSettingsResponse         -> TC05
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ScriptResponse.java
+    ScriptResponse                      -> TC01, TC02, TC04, TC06, TC08, TC09, TC13, TC14
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/App.java
+    main                                -> NOT COVERED
+      branch: startup/demo flow         -> NOT COVERED
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 84%  (ESTIMATE)
+  Branch Coverage: 83% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/App.java:main - standalone demo entry point not executed because no runtime tool was available and dependent unread files block reliable compilation scope
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableCreateRequest.java:validate schema/table missing branch - not directly covered
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/TableAlterRequest.java:validate schema/table missing branch - not directly covered
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/config/ScriptSettings.java - file not readable, counted as NOT COVERED
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ErrorCode.java - file not readable, counted as NOT COVERED
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/OperationMode.java - file not readable, counted as NOT COVERED
+  CODE/Code_Output_New/129023/src/main/java/com/aava/dpai/tablescript/model/ColumnDefinition.java - file not readable, counted as NOT COVERED
+3.4 How To Run And Measure
+  1. mvn test-compile
+  2. place the test files as shown in Section 2
+  3. mvn -Dtest=TableScriptServiceTest test jacoco:report
+======================================================================
+END OF REPORT
+======================================================================
