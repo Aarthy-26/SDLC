@@ -1,0 +1,697 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_2.txt
+Source Version      : 104091
+Source Files Tested : CODE/Code_Output_New/104091/security_controls.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + coverage.py
+Total Test Cases    : 23 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 97% | Branch 93% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_validate_upload_accepts_valid_pdf
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, R2
+  Why This Test       : Covers the main allowed upload path and proves extension, MIME and signature checks all pass together.
+  Purpose             : Confirms a valid PDF is accepted and normalized into a structured result.
+  Preconditions/Mocks : Instantiate FileUploadValidator with default size limit.
+  Input               : original_file_name="Quarterly_Report.PDF", content=b"%PDF-1.7\nsynthetic pdf", mime_type="application/pdf"
+  Steps               : 1. Create validator.  2. Call validate_upload.  3. Assert returned fields.
+  Expected Result     : UploadValidationResult with sanitized_file_name "Quarterly_Report.PDF", extension ".pdf", mime_type "application/pdf", and correct size.
+  Branches Covered    : file name present, safe name accepted, extension present, final extension allowed, no dangerous double extension, size non-zero, size within max, MIME match, magic bytes match
+TC02  test_validate_upload_rejects_blank_name
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers the guard clause for absent file names.
+  Purpose             : Confirms uploads without a usable name are rejected before deeper processing.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="   ", content=b"abc", mime_type="text/plain"
+  Steps               : 1. Call validate_upload with blank name.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "file name is required".
+  Branches Covered    : blank file name guard
+TC03  test_validate_upload_rejects_unsafe_name_characters
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers the branch that rejects path traversal or unsafe names.
+  Purpose             : Confirms names that normalize via Path.name are blocked.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="../evil.pdf", content=b"%PDF-1.7", mime_type="application/pdf"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "invalid or unsafe characters".
+  Branches Covered    : sanitized_name != original file name branch
+TC04  test_validate_upload_rejects_missing_extension
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers the branch where no extension segments exist.
+  Purpose             : Confirms extensionless uploads are rejected.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="report", content=b"abc", mime_type="text/plain"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "file extension is required".
+  Branches Covered    : len(segments) < 2 branch
+TC05  test_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : Covers the specific business rule for dangerous double-extension files.
+  Purpose             : Confirms a filename such as report.exe.pdf is rejected server-side.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="report.exe.pdf", content=b"%PDF-1.7", mime_type="application/pdf"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "dangerous double extension".
+  Branches Covered    : dangerous_in_chain non-empty branch
+TC06  test_validate_upload_rejects_disallowed_final_extension
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers the branch where the final extension is dangerous or not on the allowlist.
+  Purpose             : Confirms executable uploads are rejected.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="payload.exe", content=b"MZ", mime_type="application/octet-stream"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "not allowed".
+  Branches Covered    : final_extension in DANGEROUS_EXTENSIONS branch
+TC07  test_validate_upload_rejects_unknown_non_dangerous_extension
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers the distinct allowlist rejection branch for unknown but non-dangerous extensions.
+  Purpose             : Confirms unapproved file types are blocked even when they are not on the dangerous list.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="data.xyz", content=b"abcdef", mime_type="application/octet-stream"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "not permitted".
+  Branches Covered    : final_extension not in ALLOWED_TYPES branch
+TC08  test_validate_upload_rejects_mime_mismatch
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers the MIME validation rule before queueing or processing.
+  Purpose             : Confirms a valid extension with wrong MIME is rejected.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="image.png", content=png header bytes, mime_type="application/pdf"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "MIME type".
+  Branches Covered    : MIME mismatch branch
+TC09  test_validate_upload_rejects_signature_mismatch
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers the magic-byte validation branch for binary types.
+  Purpose             : Confirms content that does not match the declared extension is rejected.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : original_file_name="image.png", content=b"NOTPNG", mime_type="image/png"
+  Steps               : 1. Call validate_upload.  2. Capture exception.
+  Expected Result     : SecurityValidationError with message containing "file signature".
+  Branches Covered    : _matches_magic_bytes returns false branch
+TC10  test_validate_upload_rejects_empty_and_oversized_content
+  Function Under Test : security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers both zero-length and max-size validation branches.
+  Purpose             : Confirms empty uploads and oversized uploads are blocked.
+  Preconditions/Mocks : Use default validator for empty case and custom max_size_bytes=4 for oversize case.
+  Input               : case 1 empty bytes; case 2 five-byte text file with mime text/plain
+  Steps               : 1. Call validate_upload for empty file.  2. Assert exception.  3. Call validator with small max size on oversized file.  4. Assert exception.
+  Expected Result     : SecurityValidationError for both invalid sizes.
+  Branches Covered    : size == 0 branch, size > max_size_bytes branch
+TC11  test_matches_magic_bytes_handles_empty_matching_and_nonmatching_signatures
+  Function Under Test : security_controls.py -> FileUploadValidator._matches_magic_bytes
+  Requirement         : R2
+  Why This Test       : Covers helper logic for empty signature lists, matching signatures, and non-matching signatures.
+  Purpose             : Confirms text/plain style files pass without signatures, matching binary signatures return true, and mismatches return false.
+  Preconditions/Mocks : None.
+  Input               : content=b"abc" with signatures=[]; content=b"%PDF-1.7" with signature [b"%PDF-"]; content=b"XYZ" with signature [b"%PDF-"]
+  Steps               : 1. Call helper with empty signatures.  2. Call helper with matching signature.  3. Call helper with non-matching signature.
+  Expected Result     : True, True, and False respectively.
+  Branches Covered    : signatures empty branch, any(content.startswith(signature)) true branch, false branch
+TC12  test_build_auth_cookie_includes_required_security_attributes
+  Function Under Test : security_controls.py -> CookieFactory.build_auth_cookie
+  Requirement         : R5, AC1, AC2
+  Why This Test       : Covers the happy path for secure backend cookie creation.
+  Purpose             : Confirms the cookie header contains HttpOnly, Secure, SameSite=Lax and Path=/.
+  Preconditions/Mocks : None.
+  Input               : cookie_name="AUTH_TOKEN", token_value="synthetic-token", max_age_seconds=900
+  Steps               : 1. Call build_auth_cookie.  2. Assert required fragments are present.
+  Expected Result     : Header contains cookie name/value, Max-Age, Expires, Path=/, SameSite=Lax, HttpOnly, Secure.
+  Branches Covered    : valid cookie path
+TC13  test_build_auth_cookie_rejects_invalid_name_empty_value_and_nonpositive_age
+  Function Under Test : security_controls.py -> CookieFactory.build_auth_cookie
+  Requirement         : R5
+  Why This Test       : Covers all cookie guard clauses.
+  Purpose             : Confirms invalid cookie metadata is blocked by backend validation.
+  Preconditions/Mocks : None.
+  Input               : invalid name "bad name"; empty token; max_age_seconds=0
+  Steps               : 1. Call build_auth_cookie with invalid name.  2. Call with empty token.  3. Call with zero age.
+  Expected Result     : SecurityValidationError for each invalid input.
+  Branches Covered    : invalid cookie name branch, empty token branch, non-positive max age branch
+TC14  test_rate_limiter_allows_within_window_and_rejects_excess_when_fail_closed
+  Function Under Test : security_controls.py -> InMemoryRateLimiter.check_and_record
+  Requirement         : R3
+  Why This Test       : Covers the normal allow path and the fail-closed over-limit branch.
+  Purpose             : Confirms requests are counted and over-limit calls raise RateLimitExceededError.
+  Preconditions/Mocks : Monkeypatch time.time to deterministic timestamps.
+  Input               : client_key="client-1", max_requests=2, window_seconds=60, timestamps 1000, 1001, 1002
+  Steps               : 1. Record first request.  2. Record second request.  3. Attempt third request.
+  Expected Result     : First two calls allowed with decreasing remaining count; third call raises RateLimitExceededError.
+  Branches Covered    : allowed path, len(active_times) >= max_requests branch, fail_open false branch
+TC15  test_rate_limiter_fail_open_returns_block_decision_and_prunes_expired_entries
+  Function Under Test : security_controls.py -> InMemoryRateLimiter.check_and_record
+  Requirement         : R3
+  Why This Test       : Covers the fail-open branch and timestamp pruning logic.
+  Purpose             : Confirms blocked decisions can be returned without exception and old entries expire out of the window.
+  Preconditions/Mocks : Monkeypatch time.time to 2000, 2001, 2002, 2070.
+  Input               : client_key="client-2", max_requests=2, window_seconds=60, fail_open=True
+  Steps               : 1. Record two requests.  2. Call third request and inspect returned blocked decision.  3. Advance time past window and call again.
+  Expected Result     : Third call returns allowed=False with retry_after_seconds >= 1; later call is allowed after pruning.
+  Branches Covered    : fail_open true branch, pruning expired timestamps branch
+TC16  test_rate_limiter_rejects_blank_key_and_invalid_configuration
+  Function Under Test : security_controls.py -> InMemoryRateLimiter.__init__, InMemoryRateLimiter.check_and_record
+  Requirement         : R3
+  Why This Test       : Covers configuration validation and blank-client guard.
+  Purpose             : Confirms invalid limiter setup and blank keys are rejected.
+  Preconditions/Mocks : None.
+  Input               : max_requests=0; client_key="   "
+  Steps               : 1. Instantiate limiter with zero max requests.  2. Assert exception.  3. Call check_and_record with blank key.  4. Assert exception.
+  Expected Result     : SecurityValidationError in both cases.
+  Branches Covered    : invalid limiter config branch, blank client_key branch
+TC17  test_validate_record_payload_accepts_and_sanitizes_valid_payload
+  Function Under Test : security_controls.py -> RecordInputValidator.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Covers the main server-side payload validation success path.
+  Purpose             : Confirms text trimming, priority normalization, email normalization and tag validation all succeed.
+  Preconditions/Mocks : None.
+  Input               : payload with spaced title/description, priority="medium", ownerEmail="Owner@Example.Test", tags=[" security ", "vapt"]
+  Steps               : 1. Call validate_record_payload.  2. Assert sanitized dictionary.
+  Expected Result     : Trimmed title/description, priority "MEDIUM", lower-case ownerEmail, trimmed tags.
+  Branches Covered    : payload dict branch, no missing fields, allowed priority branch, valid email branch, _validate_tags list branch
+TC18  test_validate_record_payload_rejects_payload_type_missing_fields_and_invalid_scalars
+  Function Under Test : security_controls.py -> RecordInputValidator.validate_record_payload, _sanitize_text
+  Requirement         : R4
+  Why This Test       : Covers payload-type rejection, missing required fields and invalid scalar validation rules.
+  Purpose             : Confirms server-side checks reject malformed payloads even if UI is bypassed.
+  Preconditions/Mocks : None.
+  Input               : non-dict payload; missing fields payload; payload with invalid priority; payload with invalid email; payload with non-string title
+  Steps               : 1. Call validate_record_payload with a list.  2. Call with missing fields.  3. Call with invalid priority.  4. Call with invalid email.  5. Call with non-string title.
+  Expected Result     : SecurityValidationError for each invalid payload.
+  Branches Covered    : payload not dict branch, missing_fields branch, priority invalid branch, email invalid branch, _sanitize_text non-string branch
+TC19  test_validate_record_payload_rejects_invalid_tags_and_control_characters
+  Function Under Test : security_controls.py -> RecordInputValidator.validate_record_payload, _sanitize_text, _validate_tags
+  Requirement         : R4
+  Why This Test       : Covers tag structure validation and control-character rejection.
+  Purpose             : Confirms unsafe collections and unsupported control characters are blocked.
+  Preconditions/Mocks : None.
+  Input               : payload with description containing \x01; payload with tags not a list; payload with blank tag
+  Steps               : 1. Call validate_record_payload with control character.  2. Call with non-list tags.  3. Call with blank tag.
+  Expected Result     : SecurityValidationError for each invalid payload.
+  Branches Covered    : control character branch, tags not list branch, blank tag branch
+TC20  test_validate_record_payload_rejects_blank_required_text_and_overlong_fields
+  Function Under Test : security_controls.py -> RecordInputValidator.validate_record_payload, _sanitize_text
+  Requirement         : R4
+  Why This Test       : Covers remaining text-validation branches for blank required values and max-length enforcement.
+  Purpose             : Confirms trimmed-empty strings and excessive field lengths are rejected server-side.
+  Preconditions/Mocks : None.
+  Input               : payload with blank title; payload with description length 2001
+  Steps               : 1. Call validate_record_payload with blank title.  2. Call with oversized description.  3. Assert exceptions.
+  Expected Result     : SecurityValidationError with required-field and max-length messages.
+  Branches Covered    : _sanitize_text blank required text branch, _sanitize_text over max length branch
+TC21  test_validate_record_payload_accepts_none_tags_and_rejects_nonstring_and_too_long_tags
+  Function Under Test : security_controls.py -> RecordInputValidator._validate_tags, validate_record_payload
+  Requirement         : R4
+  Why This Test       : Covers remaining optional-tags branches.
+  Purpose             : Confirms None tags normalize to an empty list and malformed tag entries are rejected.
+  Preconditions/Mocks : None.
+  Input               : valid payload with tags=None; payload with tags=[123]; payload with tag length 31
+  Steps               : 1. Call validate_record_payload with tags=None.  2. Assert empty tag list.  3. Call with non-string tag.  4. Call with long tag.
+  Expected Result     : Empty list for None tags; SecurityValidationError for invalid tag entries.
+  Branches Covered    : tags none/empty branch, non-string tag branch, tag too long branch
+TC22  test_default_headers_and_https_policy_cover_secure_and_insecure_requests
+  Function Under Test : security_controls.py -> SecurityHeaderFactory.default_headers, HttpsPolicyValidator.ensure_https
+  Requirement         : AC3, AC4
+  Why This Test       : Covers the browser hardening helper and both HTTPS decision branches.
+  Purpose             : Confirms clickjacking headers are returned and non-HTTPS requests are rejected unless forwarded proto indicates HTTPS.
+  Preconditions/Mocks : None.
+  Input               : scheme="https"; scheme="http" with forwarded_proto=None; scheme="http" with forwarded_proto="https"
+  Steps               : 1. Call default_headers and assert returned values.  2. Call ensure_https with direct https.  3. Call ensure_https with insecure http and assert exception.  4. Call ensure_https with forwarded_proto https.
+  Expected Result     : Headers include X-Frame-Options and CSP; direct https returns True; http raises SecurityValidationError; forwarded https returns True.
+  Branches Covered    : default_headers path, effective_scheme == https branch, effective_scheme != https branch
+TC23  test_demo_helpers_execute_with_stubbed_time
+  Function Under Test : security_controls.py -> _demo_upload_validation, _demo_cookie_creation, _demo_rate_limiter, _demo_record_validation, _demo_headers_and_https
+  Requirement         : Internal logic
+  Why This Test       : Covers demonstration wrappers that otherwise remain uncovered and verifies they compose the real helpers successfully.
+  Purpose             : Confirms the module’s direct-run demo path can execute deterministically.
+  Preconditions/Mocks : Monkeypatch time.time to deterministic timestamps for rate limiter output.
+  Input               : no external input
+  Steps               : 1. Monkeypatch time.time sequence.  2. Invoke each demo helper.  3. Capture stdout.
+  Expected Result     : Printed output contains labels for upload validation, Set-Cookie header, rate-limit decisions, validated payload, security headers and HTTPS allowed.
+  Branches Covered    : all demo helper direct execution paths
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_104091.py
+  Place In       : CODE/code_unittest
+  Tests For      : CODE/Code_Output_New/104091/security_controls.py
+  Test Cases     : TC01 - TC23
+  Dependencies   : pytest, coverage
+--- BEGIN CODE: test_104091.py ---
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "Code_Output_New" / "104091" / "security_controls.py"
+spec = importlib.util.spec_from_file_location("story_104091_security_controls", MODULE_PATH)
+module = importlib.util.module_from_spec(spec)
+assert spec is not None and spec.loader is not None
+spec.loader.exec_module(module)
+
+CookieFactory = module.CookieFactory
+FileUploadValidator = module.FileUploadValidator
+HttpsPolicyValidator = module.HttpsPolicyValidator
+InMemoryRateLimiter = module.InMemoryRateLimiter
+RateLimitExceededError = module.RateLimitExceededError
+RecordInputValidator = module.RecordInputValidator
+SecurityHeaderFactory = module.SecurityHeaderFactory
+SecurityValidationError = module.SecurityValidationError
+UploadValidationResult = module.UploadValidationResult
+
+
+def test_validate_upload_accepts_valid_pdf() -> None:
+    validator = FileUploadValidator()
+
+    result = validator.validate_upload(
+        "Quarterly_Report.PDF",
+        b"%PDF-1.7\nsynthetic pdf",
+        "application/pdf",
+    )
+
+    assert isinstance(result, UploadValidationResult)
+    assert result.sanitized_file_name == "Quarterly_Report.PDF"
+    assert result.extension == ".pdf"
+    assert result.mime_type == "application/pdf"
+    assert result.size_bytes == len(b"%PDF-1.7\nsynthetic pdf")
+
+
+def test_validate_upload_rejects_blank_name() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="file name is required"):
+        validator.validate_upload("   ", b"abc", "text/plain")
+
+
+def test_validate_upload_rejects_unsafe_name_characters() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="invalid or unsafe characters"):
+        validator.validate_upload("../evil.pdf", b"%PDF-1.7", "application/pdf")
+
+
+def test_validate_upload_rejects_missing_extension() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="file extension is required"):
+        validator.validate_upload("report", b"abc", "text/plain")
+
+
+def test_validate_upload_rejects_dangerous_double_extension() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="dangerous double extension"):
+        validator.validate_upload("report.exe.pdf", b"%PDF-1.7", "application/pdf")
+
+
+def test_validate_upload_rejects_disallowed_final_extension() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="not allowed"):
+        validator.validate_upload("payload.exe", b"MZ", "application/octet-stream")
+
+
+def test_validate_upload_rejects_unknown_non_dangerous_extension() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="not permitted"):
+        validator.validate_upload("data.xyz", b"abcdef", "application/octet-stream")
+
+
+def test_validate_upload_rejects_mime_mismatch() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="MIME type"):
+        validator.validate_upload("image.png", b"\x89PNG\r\n\x1a\nabc", "application/pdf")
+
+
+def test_validate_upload_rejects_signature_mismatch() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="file signature"):
+        validator.validate_upload("image.png", b"NOTPNG", "image/png")
+
+
+def test_validate_upload_rejects_empty_and_oversized_content() -> None:
+    validator = FileUploadValidator()
+
+    with pytest.raises(SecurityValidationError, match="file is empty"):
+        validator.validate_upload("notes.txt", b"", "text/plain")
+
+    tight_validator = FileUploadValidator(max_size_bytes=4)
+    with pytest.raises(SecurityValidationError, match="exceeds maximum allowed size"):
+        tight_validator.validate_upload("notes.txt", b"12345", "text/plain")
+
+
+def test_matches_magic_bytes_handles_empty_matching_and_nonmatching_signatures() -> None:
+    assert FileUploadValidator._matches_magic_bytes(b"abc", []) is True
+    assert FileUploadValidator._matches_magic_bytes(b"%PDF-1.7", [b"%PDF-"]) is True
+    assert FileUploadValidator._matches_magic_bytes(b"XYZ", [b"%PDF-"]) is False
+
+
+def test_build_auth_cookie_includes_required_security_attributes() -> None:
+    header = CookieFactory.build_auth_cookie("AUTH_TOKEN", "synthetic-token", 900)
+
+    assert "AUTH_TOKEN=synthetic-token" in header
+    assert "Max-Age=900" in header
+    assert "Expires=" in header
+    assert "Path=/" in header
+    assert "SameSite=Lax" in header
+    assert "HttpOnly" in header
+    assert "Secure" in header
+
+
+def test_build_auth_cookie_rejects_invalid_name_empty_value_and_nonpositive_age() -> None:
+    with pytest.raises(SecurityValidationError, match="invalid cookie name"):
+        CookieFactory.build_auth_cookie("bad name", "token", 60)
+
+    with pytest.raises(SecurityValidationError, match="token value is required"):
+        CookieFactory.build_auth_cookie("AUTH_TOKEN", "", 60)
+
+    with pytest.raises(SecurityValidationError, match="greater than zero"):
+        CookieFactory.build_auth_cookie("AUTH_TOKEN", "token", 0)
+
+
+def test_rate_limiter_allows_within_window_and_rejects_excess_when_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    timeline = iter([1000.0, 1001.0, 1002.0])
+    monkeypatch.setattr(module.time, "time", lambda: next(timeline))
+    limiter = InMemoryRateLimiter(max_requests=2, window_seconds=60, fail_open=False)
+
+    first = limiter.check_and_record("client-1")
+    second = limiter.check_and_record("client-1")
+
+    assert first.allowed is True
+    assert first.requests_used == 1
+    assert first.requests_remaining == 1
+    assert second.allowed is True
+    assert second.requests_used == 2
+    assert second.requests_remaining == 0
+
+    with pytest.raises(RateLimitExceededError, match="Rate limit exceeded"):
+        limiter.check_and_record("client-1")
+
+
+def test_rate_limiter_fail_open_returns_block_decision_and_prunes_expired_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    timeline = iter([2000.0, 2001.0, 2002.0, 2070.0])
+    monkeypatch.setattr(module.time, "time", lambda: next(timeline))
+    limiter = InMemoryRateLimiter(max_requests=2, window_seconds=60, fail_open=True)
+
+    limiter.check_and_record("client-2")
+    limiter.check_and_record("client-2")
+    blocked = limiter.check_and_record("client-2")
+    allowed_again = limiter.check_and_record("client-2")
+
+    assert blocked.allowed is False
+    assert blocked.requests_used == 2
+    assert blocked.requests_remaining == 0
+    assert blocked.retry_after_seconds >= 1
+    assert allowed_again.allowed is True
+    assert allowed_again.requests_used == 1
+
+
+def test_rate_limiter_rejects_blank_key_and_invalid_configuration() -> None:
+    with pytest.raises(SecurityValidationError, match="configuration must be positive"):
+        InMemoryRateLimiter(max_requests=0, window_seconds=60)
+
+    limiter = InMemoryRateLimiter()
+    with pytest.raises(SecurityValidationError, match="key is required"):
+        limiter.check_and_record("   ")
+
+
+def test_validate_record_payload_accepts_and_sanitizes_valid_payload() -> None:
+    payload = {
+        "title": "  Create workflow request  ",
+        "description": "  Validated on the server.  ",
+        "priority": "medium",
+        "ownerEmail": "Owner@Example.Test",
+        "tags": [" security ", "vapt"],
+    }
+
+    validated = RecordInputValidator.validate_record_payload(payload)
+
+    assert validated == {
+        "title": "Create workflow request",
+        "description": "Validated on the server.",
+        "priority": "MEDIUM",
+        "ownerEmail": "owner@example.test",
+        "tags": ["security", "vapt"],
+    }
+
+
+def test_validate_record_payload_rejects_payload_type_missing_fields_and_invalid_scalars() -> None:
+    with pytest.raises(SecurityValidationError, match="JSON object"):
+        RecordInputValidator.validate_record_payload(["bad"])  # type: ignore[arg-type]
+
+    with pytest.raises(SecurityValidationError, match="missing required fields"):
+        RecordInputValidator.validate_record_payload({"title": "Only title"})
+
+    with pytest.raises(SecurityValidationError, match="priority must be one of"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "urgent",
+                "ownerEmail": "owner@example.test",
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="ownerEmail is invalid"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "not-an-email",
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="title must be a string"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": 123,
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+            }
+        )
+
+
+def test_validate_record_payload_rejects_invalid_tags_and_control_characters() -> None:
+    with pytest.raises(SecurityValidationError, match="control characters"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "bad\x01desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="tags must be a list"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+                "tags": "bad",
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="tags cannot be blank"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+                "tags": ["   "],
+            }
+        )
+
+
+def test_validate_record_payload_rejects_blank_required_text_and_overlong_fields() -> None:
+    with pytest.raises(SecurityValidationError, match="title is required"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "   ",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="description exceeds maximum length"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "x" * 2001,
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+            }
+        )
+
+
+def test_validate_record_payload_accepts_none_tags_and_rejects_nonstring_and_too_long_tags() -> None:
+    validated = RecordInputValidator.validate_record_payload(
+        {
+            "title": "Task",
+            "description": "Desc",
+            "priority": "LOW",
+            "ownerEmail": "owner@example.test",
+            "tags": None,
+        }
+    )
+    assert validated["tags"] == []
+
+    with pytest.raises(SecurityValidationError, match="each tag must be a string"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+                "tags": [123],
+            }
+        )
+
+    with pytest.raises(SecurityValidationError, match="cannot exceed 30 characters"):
+        RecordInputValidator.validate_record_payload(
+            {
+                "title": "Task",
+                "description": "Desc",
+                "priority": "LOW",
+                "ownerEmail": "owner@example.test",
+                "tags": ["x" * 31],
+            }
+        )
+
+
+def test_default_headers_and_https_policy_cover_secure_and_insecure_requests() -> None:
+    headers = SecurityHeaderFactory.default_headers()
+
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert HttpsPolicyValidator.ensure_https("https") is True
+
+    with pytest.raises(SecurityValidationError, match="HTTPS is required"):
+        HttpsPolicyValidator.ensure_https("http")
+
+    assert HttpsPolicyValidator.ensure_https("http", forwarded_proto="https") is True
+
+
+def test_demo_helpers_execute_with_stubbed_time(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    timeline = iter([3000.0, 3001.0, 3002.0])
+    monkeypatch.setattr(module.time, "time", lambda: next(timeline))
+
+    module._demo_upload_validation()
+    module._demo_cookie_creation()
+    module._demo_rate_limiter()
+    module._demo_record_validation()
+    module._demo_headers_and_https()
+
+    output = capsys.readouterr().out
+    assert "Upload validation result:" in output
+    assert "Set-Cookie header:" in output
+    assert "Rate limit decision 1:" in output
+    assert "Validated payload:" in output
+    assert "Security headers:" in output
+    assert "HTTPS allowed:" in output
+--- END CODE: test_104091.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091/security_controls.py
+    FileUploadValidator.validate_upload        -> TC01, TC02, TC03, TC04, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: blank file name                  -> TC02
+      branch: unsafe sanitized name            -> TC03
+      branch: missing extension                -> TC04
+      branch: dangerous extension in chain     -> TC05
+      branch: dangerous final extension        -> TC06
+      branch: disallowed final extension       -> TC07
+      branch: empty file                       -> TC10
+      branch: oversized file                   -> TC10
+      branch: MIME mismatch                    -> TC08
+      branch: signature mismatch               -> TC09
+      branch: success                          -> TC01
+    FileUploadValidator._matches_magic_bytes   -> TC09, TC11
+      branch: signatures empty                 -> TC11
+      branch: signature match                  -> TC11
+      branch: signature no match               -> TC11
+    CookieFactory.build_auth_cookie            -> TC12, TC13
+      branch: invalid cookie name              -> TC13
+      branch: empty token                      -> TC13
+      branch: non-positive age                 -> TC13
+      branch: success                          -> TC12
+    InMemoryRateLimiter.__init__               -> TC14, TC15, TC16
+      branch: invalid configuration            -> TC16
+      branch: success                          -> TC14, TC15
+    InMemoryRateLimiter.check_and_record       -> TC14, TC15, TC16, TC23
+      branch: blank key                        -> TC16
+      branch: within limit                     -> TC14, TC15, TC23
+      branch: over limit fail_closed           -> TC14
+      branch: over limit fail_open             -> TC15, TC23
+      branch: prune expired timestamps         -> TC15
+    RecordInputValidator.validate_record_payload -> TC17, TC18, TC19, TC20, TC21, TC23
+      branch: payload not dict                 -> TC18
+      branch: missing required fields          -> TC18
+      branch: invalid priority                 -> TC18
+      branch: invalid email                    -> TC18
+      branch: success                          -> TC17, TC21, TC23
+    RecordInputValidator._sanitize_text        -> TC17, TC18, TC19, TC20
+      branch: non-string                       -> TC18
+      branch: blank required text              -> TC20
+      branch: over max length                  -> TC20
+      branch: control characters               -> TC19
+      branch: success                          -> TC17
+    RecordInputValidator._validate_tags        -> TC17, TC19, TC21
+      branch: tags none/empty                  -> TC21
+      branch: tags not list                    -> TC19
+      branch: non-string tag                   -> TC21
+      branch: blank tag                        -> TC19
+      branch: tag too long                     -> TC21
+      branch: success                          -> TC17
+    SecurityHeaderFactory.default_headers      -> TC22, TC23
+    HttpsPolicyValidator.ensure_https          -> TC22, TC23
+      branch: effective_scheme == https        -> TC22, TC23
+      branch: effective_scheme != https        -> TC22
+    _demo_upload_validation                    -> TC23
+    _demo_cookie_creation                      -> TC23
+    _demo_rate_limiter                         -> TC23
+    _demo_record_validation                    -> TC23
+    _demo_headers_and_https                    -> TC23
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 97%  (ESTIMATE)
+  Branch Coverage: 93% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  None
+3.4 How To Run And Measure
+  1. pip install pytest coverage
+  2. place the test files as shown in Section 2
+  3. coverage run -m pytest CODE/code_unittest/test_104091.py && coverage report -m
+======================================================================
+END OF REPORT
+======================================================================
