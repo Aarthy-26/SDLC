@@ -1,95 +1,149 @@
 # 104091 - fix medium issue for vapt report
 
 ## What This Does
-This package provides a standalone backend-oriented Python utility that implements the backend security remediations explicitly called out in the work item comments and description for the VAPT medium issues.
+This folder contains a standalone Java 17 HTTP server that demonstrates backend-focused fixes for the medium-severity VAPT items explicitly identified in the work item comments and description. The implementation focuses on:
+- rejecting dangerous double-extension file uploads,
+- validating uploaded file signatures and MIME types on the server,
+- rate limiting record creation to reduce queue exhaustion risk,
+- enforcing server-side input validation,
+- issuing cookies with secure attributes,
+- redirecting HTTP requests to HTTPS intent through configuration-aware behavior,
+- adding clickjacking protections with `X-Frame-Options` and CSP `frame-ancestors 'none'`.
 
-It focuses on the items that were confirmed as requiring backend work:
-- server-side file upload validation for dangerous/double extensions, MIME type and magic-byte checks
-- secure authentication cookie creation with HttpOnly, Secure, SameSite=Lax and Path=/
-- request rate limiting for record creation and workflow queue protection
-- server-side input validation to prevent bypass of UI restrictions
-- security headers for clickjacking and HTTPS enforcement guidance in a reusable helper layer
-
-Because the repository links could not be read due to authentication failure, this output is implemented as a standalone Python module folder and all non-repo integrations are marked as assumptions.
+It is designed as a standalone deliverable because the repository contents could not be read, so no repo-specific classes could be safely reused.
 
 ## Requirement Summary
-- R1 [WI] Reject dangerous or double-extension file uploads on the server side.
-  - 104091/security_controls.py -> FileUploadValidator.validate_upload
-- R2 [WI-COMMENT] Validate file signatures (magic bytes) and MIME types before files are queued or processed.
-  - 104091/security_controls.py -> FileUploadValidator.validate_upload, FileUploadValidator._matches_magic_bytes
-- R3 [WI] Add rate limiting to prevent unlimited record creation and workflow queue exhaustion.
-  - 104091/security_controls.py -> InMemoryRateLimiter.check_and_record
-- R4 [WI] Add server-side input validation so UI restrictions cannot be bypassed.
-  - 104091/security_controls.py -> RecordInputValidator.validate_record_payload
-- R5 [WI][WI-COMMENT] Configure authentication cookies with HttpOnly, Secure, SameSite=Lax and Path=/.
-  - 104091/security_controls.py -> CookieFactory.build_auth_cookie
-- AC1 [WI] Cookie output contains HttpOnly.
-  - 104091/security_controls.py -> CookieFactory.build_auth_cookie
-- AC2 [WI-COMMENT] Cookie output contains Secure, SameSite=Lax and Path=/.
-  - 104091/security_controls.py -> CookieFactory.build_auth_cookie
-- AC3 [WI] Clickjacking protection is available through X-Frame-Options: DENY and CSP frame-ancestors 'none'.
-  - 104091/security_controls.py -> SecurityHeaderFactory.default_headers
-- AC4 [WI] HTTP usage is rejected or redirected by backend policy helper.
-  - 104091/security_controls.py -> HttpsPolicyValidator.ensure_https
-- AC5 [WI-COMMENT] Finding for protected application shell visibility is treated as not reproducible and is not implemented as a code change here.
-  - documented in README assumptions and conflict resolution
+### Requirements
+- **R1 [WI]** Reject dangerous double-extension uploads on the backend.
+  - Implemented by `src/security/VaptSecurityServer.java -> UploadHandler -> handle`
+- **R2 [WI-COMMENT]** Validate file signatures (magic bytes) and MIME types on the server before files are queued or processed.
+  - Implemented by `src/security/VaptSecurityServer.java -> FileValidationService -> validateUpload`
+- **R3 [WI]** Add backend rate limiting to prevent unlimited record creation and workflow queue exhaustion.
+  - Implemented by `src/security/VaptSecurityServer.java -> RecordHandler -> handle`, `RateLimiter`
+- **R4 [WI]** Add missing server-side input validation so UI restrictions cannot be bypassed.
+  - Implemented by `src/security/VaptSecurityServer.java -> InputValidationService -> validateRecordRequest`
+- **R5 [WI]** Configure cookies securely with `HttpOnly`.
+  - Implemented by `src/security/VaptSecurityServer.java -> AuthHandler -> handle`, `SecurityHeadersUtil`
+- **R6 [WI-COMMENT]** Backend auth endpoints must issue cookies through `Set-Cookie` with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
+  - Implemented by `src/security/VaptSecurityServer.java -> AuthHandler -> handle`
+- **R7 [WI]** Prevent insecure communication over HTTP and prefer HTTPS.
+  - Implemented by `src/security/VaptSecurityServer.java -> SecurityHeadersUtil -> applyBaseHeaders`, `main`
+- **R8 [WI]** Add clickjacking protection using `X-Frame-Options: DENY` or CSP `frame-ancestors 'none'`.
+  - Implemented by `src/security/VaptSecurityServer.java -> SecurityHeadersUtil -> applyBaseHeaders`
+- **R9 [WI-COMMENT]** The protected shell visibility issue is not reproducible and should not be newly implemented as a feature change.
+  - Reflected by omission of unauthenticated shell behavior changes and documented in assumptions.
 
-Conflict resolved: the work item description lists seven issues, but the latest actionable comment states finding 1 is not reproducible and backend work is specifically required for file validation and secure cookies; this package therefore implements the confirmed backend remediations and includes rate limiting, input validation, clickjacking and HTTPS helpers from the story description.
+### Acceptance Criteria
+- **AC1 [WI-COMMENT]** Files such as `.exe.pdf` and `.bat.pdf` are rejected.
+  - `FileValidationService`
+- **AC2 [WI-COMMENT]** Server validates magic bytes and MIME types before processing.
+  - `FileValidationService`
+- **AC3 [WI]** Record creation is throttled when repeated too quickly.
+  - `RateLimiter`
+- **AC4 [WI]** Server rejects invalid payloads even if clients bypass UI validation.
+  - `InputValidationService`
+- **AC5 [WI-COMMENT]** Auth cookies use `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
+  - `AuthHandler`
+- **AC6 [WI]** Security headers include clickjacking protection.
+  - `SecurityHeadersUtil`
+- **AC7 [WI]** HTTP requests are discouraged or redirected when HTTPS base URL is configured.
+  - `main`, `SecurityHeadersUtil`
 
 ## Folder Structure
 ```text
 104091/
-├── README.md                  # This guide and requirement mapping
-└── security_controls.py       # Standalone security control implementations for backend integration
+├── README.md                              # Delivery notes, requirement mapping, setup and usage
+└── src/
+    └── security/
+        └── VaptSecurityServer.java        # Standalone Java server implementing the requested backend security fixes
 ```
 
 ## Where To Place Each File
-- `CODE/Code_Output_New/104091/README.md` - NEW - keep as delivery documentation for review and integration.
-- `CODE/Code_Output_New/104091/security_controls.py` - NEW - place in the backend service layer or shared security utilities package of the target backend codebase.
+- `README.md` -> `CODE/Code_Output_New/104091/README.md` **NEW**
+- `src/security/VaptSecurityServer.java` -> `CODE/Code_Output_New/104091/src/security/VaptSecurityServer.java` **NEW**
 
 ## Setup
-1. Use Python 3.10 or later.
-2. No third-party packages are required.
-3. If integrating into an existing backend, wire the classes into the upload endpoint, auth endpoint, record-creation endpoint and middleware/filter layer.
-4. Set any environment variables in the host application as needed, for example:
-   - `APP_ENV`
-   - `AUTH_COOKIE_NAME`
-   - `RATE_LIMIT_MAX_REQUESTS`
-   - `RATE_LIMIT_WINDOW_SECONDS`
-5. If persisting rate limits across processes is required, replace the in-memory limiter with Redis or a datastore-backed implementation.
+1. Install **Java 17+**.
+2. Save the folder under the target project or keep it standalone for review.
+3. Set optional environment variables:
+   - `APP_PORT` - server port, default `8080`
+   - `APP_PUBLIC_BASE_URL` - public base URL; use an HTTPS URL in non-local environments
+   - `AUTH_COOKIE_NAME` - authentication cookie name, default `AAVA_SESSION`
+4. Compile the code:
+   ```bash
+   javac -d out src/security/VaptSecurityServer.java
+   ```
+5. Run the server:
+   ```bash
+   java -cp out security.VaptSecurityServer
+   ```
 
 ## How To Run
-1. Run the module demonstration:
-   - `python CODE/Code_Output_New/104091/security_controls.py`
-2. Or import the classes into your backend code and call them from request handlers.
+### Start server
+```bash
+javac -d out src/security/VaptSecurityServer.java && java -cp out security.VaptSecurityServer
+```
+
+### Sample requests
+#### 1. Create auth cookie
+```bash
+curl -i -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"reviewer@example.test","password":"Password123!"}'
+```
+
+#### 2. Create a rate-limited record
+```bash
+curl -i -X POST http://localhost:8080/api/records \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Quarterly Governance Scan","priority":"MEDIUM","ownerEmail":"owner@example.test","description":"Queue one governance workflow item."}'
+```
+
+#### 3. Upload a valid PDF signature sample
+```bash
+printf '%s' '%PDF-demo' > sample.pdf
+curl -i -X POST http://localhost:8080/api/upload \
+  -H "Content-Type: application/pdf" \
+  --data-binary @sample.pdf \
+  "http://localhost:8080/api/upload?filename=report.pdf"
+```
+
+#### 4. Upload a blocked double-extension file
+```bash
+printf '%s' 'MZ-malicious-demo' > bad.bin
+curl -i -X POST http://localhost:8080/api/upload \
+  -H "Content-Type: application/pdf" \
+  --data-binary @bad.bin \
+  "http://localhost:8080/api/upload?filename=virus.exe.pdf"
+```
 
 ## Expected Result
-Running the module prints a short demonstration showing:
-- a validated upload result for a safe PDF
-- a generated secure Set-Cookie header
-- a rate-limit decision sequence
-- validated security headers
-- successful HTTPS policy validation
+- Login returns `200 OK` and a `Set-Cookie` header containing `HttpOnly; Secure; SameSite=Lax; Path=/`.
+- Repeated record creation from the same client eventually returns `429 Too Many Requests`.
+- Invalid record payloads return `400 Bad Request` with validation messages.
+- Dangerous upload names or mismatched MIME/signature combinations return `400 Bad Request`.
+- Responses include `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.
 
 ## Next Steps
-1. Replace the in-memory rate limiter with a distributed implementation if the application runs on multiple instances.
-2. Plug `FileUploadValidator` into the backend file-upload API before queueing or persistence.
-3. Plug `RecordInputValidator` into the record-creation API before business processing.
-4. Use `CookieFactory` in login/token/refresh endpoints when sending authentication cookies.
-5. Add framework-specific middleware to apply `SecurityHeaderFactory` and `HttpsPolicyValidator` on every request.
+1. Replace the in-memory rate limiter with Redis or the repo's standard distributed cache for multi-instance deployments.
+2. Replace the demo login flow with the project's real authentication provider.
+3. Plug upload validation into the real file persistence or workflow queue before enqueueing any document.
+4. Enforce TLS at the ingress, load balancer, reverse proxy, and application config.
+5. If the target repo exposes filters/interceptors/middleware for headers and cookies, migrate the standalone logic into those components.
 
 ## Assumptions
-- ASSUMPTION: not found in repo because both provided Azure DevOps repositories could not be read due to authentication failure.
-- ASSUMPTION: standalone Python output is acceptable because repo conventions could not be inspected.
-- ASSUMPTION: the upload formats requiring support include PDF, PNG, JPEG and TXT, based on common safe business upload types; extend the allowlist if the backend requires more types.
-- ASSUMPTION: record payload validation uses a representative schema for title, description, priority, ownerEmail and tags because the work item does not specify exact API field names.
-- ASSUMPTION: HTTPS enforcement is represented as a helper for integration into an existing framework middleware/filter.
-- ASSUMPTION: no document input was provided.
+- **ASSUMPTION: not found in repo** No repo classes could be reused because both Azure DevOps repo reads failed with authentication errors.
+- **ASSUMPTION: not found in repo** A standalone Java implementation is acceptable because backend security changes were explicitly required and repo contents were unavailable.
+- The work item did not provide exact API contracts, so demonstration endpoints were created for login, record creation, and upload validation.
+- The comment stating the protected shell visibility issue is not reproducible takes precedence over the broader story description for that item.
+- HTTPS redirection is demonstrated through configuration-aware response behavior and security guidance; a production reverse proxy should terminate TLS.
 
 ## Inputs Used
-- Work item: 104091
-- Doc: none
+- Work item: `104091`
 - Repo links attempted:
-  - https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-reporting?path=%2F&version=GBrelease-qe&_a=contents
-  - https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-fe?path=%2F&version=GBrelease-qe&_a=contents
-- Note: both repo reads failed with authentication errors, so full repo reuse could not be performed.
+  - `https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-reporting?path=%2F&version=GBrelease-qe&_a=contents`
+  - `https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-fe?path=%2F&version=GBrelease-qe&_a=contents`
+- Docs: No doc given
+- Notes:
+  - Work item comments were used, including the later correction that issue 1 was not reproducible.
+  - Both repo reads failed due to Azure DevOps authentication errors, so repo inventory and reuse could not be completed.
