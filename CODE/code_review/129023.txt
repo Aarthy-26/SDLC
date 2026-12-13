@@ -1,0 +1,114 @@
+User Story id: 129023
+Detected Language: Python 3.10+ - detected from `from __future__ import annotations`, `dataclass(slots=True)`, type hints, `Enum`, `argparse`, and Python module/class/function syntax.
+Review Summary: Standalone Python utility is generally well-structured, readable, and aligned to Python idioms. It implements the core create/alter/drop DDL generation and script/execute mode behavior described in the provided context, but the Azure DevOps work item could not be fetched because a work item URL was not provided, only the numeric ID `129023`. Therefore, user story validation is based only on the supplied local context and inline assumptions, which makes requirements traceability incomplete. Based on that available context, the code fulfills 8 of 10 inferred requirements. Main concerns are insufficient validation of SQL type/default expressions, lack of tests, use of `print` instead of the stack’s logging framework, and potential SQL/script injection through unvalidated column type/default content.
+User Story Review:
+  Requirements Met:
+  - R1: Support retrieval of script settings metadata via CLI command `script-settings` in `TableDdlService.get_script_settings()` and `main()`.
+  - R2: Support create table generation in execute/script modes in `TableDdlService.create_table()`.
+  - R3: Support alter table generation in execute/script modes in `TableDdlService.alter_table()`.
+  - R4: Support drop table generation in execute/script modes in `TableDdlService.drop_table()`.
+  - R5: Block execute mode when configuration disables DDL execution in `TableDdlService._ensure_execute_allowed()`.
+  - R6: Require `serial` for script mode and generate Liquibase-style file names in `TableDdlService._build_script_file_name()`.
+  - R7: Include Liquibase formatted SQL, comments, rollback, and validation/select statements in `_build_create_script()`, `_build_alter_script()`, and `_build_drop_script()`.
+  - R8: Validate table/column identifiers conservatively to reduce identifier injection risk in `IdentifierValidator.require_valid()`.
+  Requirements Missing or Partial:
+  - R9: Full user story traceability is partial because the Azure DevOps work item content was not available. ID/title/description/acceptance criteria/comments/attachments/linked items could not be validated against the implementation.
+  - R10: Input validation is partial for SQL-bearing fields. `ColumnDefinition.type` and `ColumnDefinition.default` are accepted with minimal validation and are interpolated directly into generated SQL in `_build_column_sql()`, which can produce invalid or unsafe SQL/script content.
+  - R11: Tests for business logic are missing. No unit tests validate acceptance criteria, edge cases, or error scenarios.
+  How to Achieve:
+  - R9: Provide the full Azure DevOps work item URL instead of only the ID, then re-run the review. Example input: `https://dev.azure.com/{org}/{project}/_workitems/edit/129023`. This will allow exact requirement mapping and AC validation.
+  - R10: Add strict allow-list validation for column SQL types and constrain default expressions.
+    Suggested change in Python:
+    ```python
+    ALLOWED_BASE_TYPES = {"BIGINT", "INTEGER", "BOOLEAN", "DATE", "TIMESTAMP", "TEXT"}
+    TYPE_WITH_LEN = re.compile(r"^VARCHAR\((\d{1,4})\)$")
+
+    def _validate_column_type(self, sql_type: str) -> str:
+        value = sql_type.strip().upper()
+        if value in ALLOWED_BASE_TYPES:
+            return value
+        match = TYPE_WITH_LEN.fullmatch(value)
+        if match:
+            return value
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"Unsupported column type: {sql_type}")
+    ```
+    Then call it from `_normalize_column()`. For defaults, either disallow arbitrary expressions or allow only vetted literals/functions.
+  - R11: Add unit tests for `create_table`, `alter_table`, `drop_table`, `_parse_mode`, `_build_script_file_name`, and validation errors.
+    Suggested test cases in Python:
+    ```python
+    def test_script_mode_requires_serial():
+        service = TableDdlService(AppConfig())
+        req = TableCreateRequest(app_id="app1", table_name="users", columns=[ColumnDefinition("id", "BIGINT", False)], mode="script")
+        with pytest.raises(ApiError) as exc:
+            service.create_table(req)
+        assert exc.value.error_code == ErrorCode.VALIDATION_ERROR
+    ```
+  Scope Creep:
+  - The CLI wrapper in `main()` and `_build_cli_parser()` may be scope creep if the user story only required reusable service/API logic and not a command-line interface.
+  - `app_id` fallback to `"unknown-app"` may be extra behavior not explicitly requested.
+Findings:
+Issue: Azure DevOps user story could not be fetched because only a numeric ID was supplied instead of a full work item URL, so exact acceptance criteria validation is incomplete.
+Severity: Medium
+Recommendation: Provide the complete Azure DevOps work item URL and rerun the review so all fields, comments, attachments, and linked items can be validated.
+Compliance Impact: Traceability gap against enterprise SDLC/audit expectations; weakens evidence for requirement-to-code mapping.
+
+Issue: SQL/script injection risk through unvalidated `ColumnDefinition.type` and `ColumnDefinition.default`, which are inserted directly into generated SQL by `_build_column_sql()`.
+Severity: High
+Recommendation: Apply allow-list validation for SQL types and restrict default values to vetted literals or approved SQL functions. Reject semicolons, comments, and arbitrary expressions.
+Compliance Impact: Security control gap; could violate secure coding policy and SOC2 change-management expectations if malicious script content is generated.
+
+Issue: `app_id` is not validated and is embedded into Liquibase comments in `_build_create_script()`, `_build_alter_script()`, and `_build_drop_script()`.
+Severity: Medium
+Recommendation: Sanitize comment-bound values to prevent malformed output or comment injection. Restrict to a conservative pattern or escape line breaks and comment delimiters.
+Compliance Impact: Low direct regulatory impact, but may affect script integrity and audit readability.
+
+Issue: `column.type` is only stripped, not normalized or checked for emptiness during `_normalize_column()`. A caller constructing `ColumnDefinition` directly could bypass `from_dict()` validation and generate malformed SQL.
+Severity: Medium
+Recommendation: Re-validate invariants in `_normalize_column()` or move all validation into `ColumnDefinition.__post_init__` so object construction is always safe.
+Compliance Impact: Internal code quality and reliability issue.
+
+Issue: Logging is implemented with raw `print` via `_print_json()` instead of a structured logging framework with levels/correlation IDs.
+Severity: Low
+Recommendation: Use Python `logging` with structured fields, and separate machine output from operational logs.
+Compliance Impact: Weak SOC2 operational traceability for sensitive or production execution paths.
+
+Issue: No unit tests are present for core business rules and error scenarios.
+Severity: Medium
+Recommendation: Add `pytest` tests for mode validation, serial requirements, disabled execute mode, identifier validation, and generated Liquibase output.
+Compliance Impact: Reduced assurance for SDLC quality gates and change verification.
+
+Issue: Error handling only catches `ApiError`; unexpected exceptions will surface unformatted and may leak stack traces in some execution environments.
+Severity: Medium
+Recommendation: Add a top-level generic exception handler that returns a sanitized error payload and logs exception details securely.
+Compliance Impact: Potential information disclosure and weaker operational resilience.
+
+Issue: The utility generates DDL for downstream execution but does not actually execute against a database, even when mode is `execute`; message wording may be misleading.
+Severity: Low
+Recommendation: Clarify response messages to state that execute mode is "approved for execution" or implement an execution adapter if actual execution is a story requirement.
+Compliance Impact: Potential requirements ambiguity; minimal regulatory impact.
+
+Issue: `script-settings` hardcodes configuration defaults such as release and studio values in source.
+Severity: Low
+Recommendation: Keep environment-backed overrides as implemented, but document expected variables and validate non-empty values at startup.
+Compliance Impact: Minor configuration-governance concern.
+
+Issue: Public dataclasses and service methods lack richer docstrings for exported API behavior and parameter expectations.
+Severity: Low
+Recommendation: Add docstrings for request/response dataclasses and service methods, especially around accepted JSON shapes and constraints.
+Compliance Impact: Documentation standard gap only.
+Code Quality Score: 8.2/10
+Security Assessment: 1 high-severity issue and 3 medium-severity issues identified. Primary security concern is SQL/script injection risk from insufficient validation of SQL-bearing inputs (`type`, `default`, and comment-bound `app_id`). Identifier validation is otherwise strong and there are no hardcoded credentials in the reviewed source. No insecure deserialization, weak cryptography, path traversal, or broken access control issues were observed in the standalone utility itself.
+Compliance Checklist:
+- User Story Traceability: Partially met (full Azure DevOps work item not available)
+- Python Style / PEP 8 / typing: Met
+- Static Analysis Maintainability: Mostly met
+- Secure Input Validation: Partially met
+- Injection Prevention: Partially met
+- Secrets Handling: Met in reviewed source
+- Logging / Auditability: Partially met
+- Configuration Externalization: Mostly met
+- Tests: Not met
+- PCI-DSS: N/A based on reviewed functionality
+- GDPR/HIPAA Privacy Controls: N/A based on reviewed functionality
+- SOC2 Change Traceability: Partially met
+Audit Log Reference: 2026-12-13-129023-001
