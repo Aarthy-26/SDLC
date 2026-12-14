@@ -1,0 +1,575 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_6.txt
+Source Version      : 104091_3
+Source Files Tested : CODE/Code_Output_New/104091_3/README.md
+                      CODE/Code_Output_New/104091_3/vapt_security_controls.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + pytest-cov
+Total Test Cases    : 19 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 92% | Branch 89% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_validate_upload_rejects_missing_filename
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : The upload guard must reject nameless uploads before extension or signature checks. Without it, an unsafe backend acceptance path remains untested.
+  Purpose             : Confirms the validator returns the required filename error for blank names.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='', content_type='application/pdf', file_bytes=b'%PDF-1.4 sample'
+  Steps               : 1. Call validate_upload.  2. Capture the boolean and message.
+  Expected Result     : Returns (False, 'Filename is required.').
+  Branches Covered    : validate_upload -> blank filename branch
+TC02  test_validate_upload_rejects_empty_file
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : Empty uploads are explicitly blocked and must not pass later checks.
+  Purpose             : Confirms the validator rejects zero-byte files.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='report.pdf', content_type='application/pdf', file_bytes=b''
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, 'Uploaded file is empty.').
+  Branches Covered    : validate_upload -> empty file branch
+TC03  test_validate_upload_rejects_missing_extension
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : Files without a usable extension bypass the allowlist decision point unless directly tested.
+  Purpose             : Confirms the validator rejects filenames without a valid extension.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='report', content_type='text/plain', file_bytes=b'hello'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, 'File must include a valid extension.').
+  Branches Covered    : validate_upload -> invalid extension count branch
+TC04  test_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : The core VAPT story requires rejecting dangerous double extensions such as executable plus allowed-looking suffixes.
+  Purpose             : Confirms dangerous prior extensions are blocked even when the final extension is allowed.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='invoice.exe.pdf', content_type='application/pdf', file_bytes=b'%PDF-1.4 sample'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, 'Dangerous double-extension file names are not allowed.').
+  Branches Covered    : validate_upload -> dangerous prior extension branch
+TC05  test_validate_upload_rejects_disallowed_extension
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : The allowlist extension branch protects the backend from unsupported or risky file types.
+  Purpose             : Confirms a non-allowlisted extension is rejected.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='archive.zip', content_type='application/zip', file_bytes=b'PK\x03\x04data'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, "Extension '.zip' is not allowed.").
+  Branches Covered    : validate_upload -> extension not allowed branch
+TC06  test_validate_upload_rejects_signature_mismatch
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2, AC1
+  Why This Test       : Signature checking is the backend defense against spoofed content and must reject mismatched bytes.
+  Purpose             : Confirms invalid magic bytes fail validation.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='image.png', content_type='image/png', file_bytes=b'not-a-real-png'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, 'File signature does not match an allowed file type.').
+  Branches Covered    : validate_upload -> detected_type none branch; _detect_signature -> no signature match branch
+TC07  test_validate_upload_rejects_declared_mime_mismatch
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2, AC1
+  Why This Test       : MIME spoofing is specifically called out by the requirements and must be enforced separately from extension and signature validation.
+  Purpose             : Confirms a valid file is rejected when the declared MIME type disagrees with detected content.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='report.pdf', content_type='image/png', file_bytes=b'%PDF-1.4 sample'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (False, 'Declared MIME type does not match the uploaded file content.').
+  Branches Covered    : validate_upload -> declared MIME mismatch branch
+TC08  test_validate_upload_accepts_valid_pdf
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, R2, AC1
+  Why This Test       : The happy path must prove that valid backend uploads are accepted, not only that failures are rejected.
+  Purpose             : Confirms a proper PDF with matching extension and MIME type passes validation.
+  Preconditions/Mocks : No mocks needed.
+  Input               : filename='report.pdf', content_type='application/pdf', file_bytes=b'%PDF-1.4 sample'
+  Steps               : 1. Call validate_upload.  2. Capture the result.
+  Expected Result     : Returns (True, 'File passed server-side validation.').
+  Branches Covered    : validate_upload -> success branch; _detect_signature -> binary signature match branch
+TC09  test_detect_signature_txt_utf8_and_binary_cases
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator._detect_signature
+  Requirement         : R2
+  Why This Test       : TXT handling has a special decode branch and exception branch that are not covered by the binary file tests.
+  Purpose             : Confirms UTF-8 text is accepted as txt and undecodable bytes are rejected.
+  Preconditions/Mocks : No mocks needed.
+  Input               : Case 1 final_extension='txt', file_bytes=b'plain text'; Case 2 final_extension='txt', file_bytes=b'\xff\xfe\xff'
+  Steps               : 1. Call _detect_signature with UTF-8 text.  2. Call _detect_signature with undecodable bytes.
+  Expected Result     : First call returns an AllowedFileType for txt; second call returns None.
+  Branches Covered    : _detect_signature -> txt decode success; _detect_signature -> txt UnicodeDecodeError branch
+TC10  test_rate_limiter_allows_within_window_and_blocks_at_limit
+  Function Under Test : vapt_security_controls.py -> RateLimiter.check_and_record
+  Requirement         : R3
+  Why This Test       : The limiter must cover both the allow path and the threshold rejection path in the rolling window logic.
+  Purpose             : Confirms requests are recorded until the limit is reached and then blocked with a retry value.
+  Preconditions/Mocks : Clear RATE_LIMIT_BUCKETS before the test.
+  Input               : client_key='client-a', now values 100.0, 101.0, 102.0, max_requests=2, window_seconds=10
+  Steps               : 1. Call check_and_record at 100.0.  2. Call again at 101.0.  3. Call again at 102.0.
+  Expected Result     : First call returns (True, 0); second call returns (True, 0); third call returns (False, positive retry_after).
+  Branches Covered    : check_and_record -> allow branch; check_and_record -> limit reached branch
+TC11  test_rate_limiter_drops_expired_entries_and_allows_new_request
+  Function Under Test : vapt_security_controls.py -> RateLimiter.check_and_record
+  Requirement         : R3
+  Why This Test       : The rolling-window cleanup branch is essential; otherwise stale requests might incorrectly keep clients blocked.
+  Purpose             : Confirms expired timestamps are removed and a new request is allowed.
+  Preconditions/Mocks : Seed RATE_LIMIT_BUCKETS with old timestamps for the client.
+  Input               : client_key='client-b', initial timestamps [1.0, 2.0], now=20.0, max_requests=2, window_seconds=5
+  Steps               : 1. Seed the bucket.  2. Call check_and_record.
+  Expected Result     : Returns (True, 0) and the stored list contains only the new timestamp.
+  Branches Covered    : check_and_record -> stale entries filtered branch
+TC12  test_validate_record_payload_rejects_non_object_body
+  Function Under Test : vapt_security_controls.py -> InputValidator.validate_record_payload
+  Requirement         : R4
+  Why This Test       : The endpoint accepts parsed JSON and must reject non-object payloads before field-level processing.
+  Purpose             : Confirms non-dict input returns the body error immediately.
+  Preconditions/Mocks : No mocks needed.
+  Input               : payload=['not', 'an', 'object']
+  Steps               : 1. Call validate_record_payload with a list.
+  Expected Result     : Returns (False, {'body': 'Request body must be a JSON object.'}).
+  Branches Covered    : validate_record_payload -> payload type guard branch
+TC13  test_validate_record_payload_reports_all_field_errors
+  Function Under Test : vapt_security_controls.py -> InputValidator.validate_record_payload
+  Requirement         : R4
+  Why This Test       : The validator contains independent branches for name, description, priority, and recordCount; a consolidated negative case covers all field failures together.
+  Purpose             : Confirms all invalid fields are reported in one response.
+  Preconditions/Mocks : No mocks needed.
+  Input               : payload={'name':'@','description':123,'priority':'urgent','recordCount':0}
+  Steps               : 1. Call validate_record_payload with invalid field values.  2. Inspect the error mapping.
+  Expected Result     : Returns False and includes keys name, description, priority, and recordCount.
+  Branches Covered    : validate_record_payload -> invalid name pattern; description wrong type; invalid priority; recordCount out of range
+TC14  test_validate_record_payload_accepts_valid_payload_and_none_description
+  Function Under Test : vapt_security_controls.py -> InputValidator.validate_record_payload
+  Requirement         : R4
+  Why This Test       : The happy path and optional-description-none branch both need direct validation.
+  Purpose             : Confirms a compliant payload passes without errors.
+  Preconditions/Mocks : No mocks needed.
+  Input               : payload={'name':'Quarterly Import','description':None,'priority':'medium','recordCount':5}
+  Steps               : 1. Call validate_record_payload with valid values.
+  Expected Result     : Returns (True, {}).
+  Branches Covered    : validate_record_payload -> valid payload branch; description omitted branch
+TC15  test_helpers_client_identifier_and_local_request_use_forwarded_and_loopback_data
+  Function Under Test : vapt_security_controls.py -> get_client_identifier, is_local_request
+  Requirement         : R3, R6
+  Why This Test       : Helper decisions drive both rate limiting and HTTPS exemptions; both forwarded-header and loopback branches must be exercised.
+  Purpose             : Confirms forwarded client IP is preferred and localhost detection returns True for loopback requests.
+  Preconditions/Mocks : Use Flask request contexts with headers and environ overrides.
+  Input               : Request 1 headers {'X-Forwarded-For':'203.0.113.9, 10.0.0.1'} remote_addr='10.0.0.1'; Request 2 host='localhost:5000' remote_addr='127.0.0.1'
+  Steps               : 1. Call get_client_identifier inside the first request context.  2. Call is_local_request inside the second request context.
+  Expected Result     : Client identifier is '203.0.113.9'; local request detection is True.
+  Branches Covered    : get_client_identifier -> forwarded header branch; is_local_request -> local host/address true branch
+TC16  test_enforce_https_redirects_non_local_insecure_requests_and_skips_when_disabled_or_secure
+  Function Under Test : vapt_security_controls.py -> enforce_https
+  Requirement         : R6
+  Why This Test       : HTTPS enforcement has three important branches: disabled, redirected, and already-secure request.
+  Purpose             : Confirms non-local HTTP redirects to HTTPS, while disabled mode and secure forwarded traffic do not redirect.
+  Preconditions/Mocks : Temporarily patch app config FORCE_HTTPS and use Flask request contexts.
+  Input               : Case 1 FORCE_HTTPS=True with remote_addr='203.0.113.10' and URL http://example.test/api/records; Case 2 FORCE_HTTPS=False; Case 3 X-Forwarded-Proto='https'
+  Steps               : 1. Call enforce_https in the non-local insecure context.  2. Call again with FORCE_HTTPS disabled.  3. Call again with forwarded https.
+  Expected Result     : Case 1 returns a 308 redirect to https; cases 2 and 3 return None.
+  Branches Covered    : enforce_https -> redirect branch; enforce_https -> force disabled branch; enforce_https -> already secure branch
+TC17  test_add_security_headers_and_set_auth_cookie_apply_required_security_values
+  Function Under Test : vapt_security_controls.py -> add_security_headers, set_auth_cookie
+  Requirement         : R5, R6, R7, AC2
+  Why This Test       : Response hardening and cookie attributes are central security requirements and must be asserted explicitly rather than assumed.
+  Purpose             : Confirms required response headers and secure cookie flags are added.
+  Preconditions/Mocks : Create a Flask response object inside app context.
+  Input               : response with body {'ok': True}, token_value='synthetic-token'
+  Steps               : 1. Pass the response to add_security_headers.  2. Call set_auth_cookie on the same response.  3. Inspect headers.
+  Expected Result     : Response contains X-Frame-Options DENY, CSP frame-ancestors 'none', nosniff, Referrer-Policy, HSTS when enabled, and Set-Cookie with auth_token, HttpOnly, Secure, SameSite=Lax, Path=/.
+  Branches Covered    : add_security_headers -> HSTS enabled branch; set_auth_cookie -> cookie mutation path
+TC18  test_flask_endpoints_login_create_record_upload_and_security_summary_cover_success_and_error_paths
+  Function Under Test : vapt_security_controls.py -> login, create_record, upload_file, security_summary
+  Requirement         : R1, R2, R3, R4, R5, R7, AC1, AC2
+  Why This Test       : Endpoint-level integration verifies the real Flask routes load the actual source under test and connect helpers correctly.
+  Purpose             : Confirms success and error responses across login, record creation, upload handling, and the summary endpoint.
+  Preconditions/Mocks : Use Flask test client; clear in-memory stores; patch RateLimiter.check_and_record for deterministic create_record responses.
+  Input               : Invalid and valid login JSON; invalid and valid record JSON; multipart upload cases with no file and valid pdf; GET security summary.
+  Steps               : 1. POST /api/auth/login with missing username then valid username.  2. POST /api/records with validator-failing payload then valid payload.  3. POST /api/uploads without file then with a valid PDF file.  4. GET /api/health/security-summary.
+  Expected Result     : Login returns 400 then 200 with Set-Cookie; records return 400 then 201; uploads return 400 then 200; summary returns 200 with expected controls.
+  Branches Covered    : login -> invalid username and success branches; create_record -> validation failure and success branches; upload_file -> missing file and success branches; security_summary -> success branch
+TC19  test_create_record_rate_limited_and_upload_rejected_by_validator
+  Function Under Test : vapt_security_controls.py -> create_record, upload_file
+  Requirement         : R1, R2, R3, AC1
+  Why This Test       : The remaining endpoint error branches are rate-limit rejection and validator-driven upload rejection, which are critical to branch coverage.
+  Purpose             : Confirms create_record returns 429 with Retry-After and upload_file returns a validator error message.
+  Preconditions/Mocks : Use Flask test client; patch RateLimiter.check_and_record to return (False, 7); patch FileUploadValidator.validate_upload to return (False, 'Dangerous double-extension file names are not allowed.').
+  Input               : POST /api/records with valid JSON; POST /api/uploads with a file named invoice.exe.pdf
+  Steps               : 1. POST to /api/records under patched rate limiter.  2. POST to /api/uploads under patched upload validator.
+  Expected Result     : Record request returns 429 with Retry-After 7; upload request returns 400 with the patched error.
+  Branches Covered    : create_record -> rate limited branch; upload_file -> validator rejection branch
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_vapt_security_controls.py
+  Place In       : CODE/Code_Output_New/104091_3
+  Tests For      : CODE/Code_Output_New/104091_3/vapt_security_controls.py
+  Test Cases     : TC01 - TC19
+  Dependencies   : pytest, pytest-cov, flask
+--- BEGIN CODE: test_vapt_security_controls.py ---
+import importlib.util
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+from flask import jsonify
+
+
+MODULE_PATH = Path(__file__).resolve().parent / "vapt_security_controls.py"
+spec = importlib.util.spec_from_file_location("vapt_security_controls", MODULE_PATH)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+
+@pytest.fixture(autouse=True)
+def reset_state():
+    module.IN_MEMORY_RECORDS.clear()
+    module.RATE_LIMIT_BUCKETS.clear()
+    yield
+    module.IN_MEMORY_RECORDS.clear()
+    module.RATE_LIMIT_BUCKETS.clear()
+
+
+@pytest.fixture()
+def client():
+    module.app.config.update(TESTING=True)
+    return module.app.test_client()
+
+
+def test_validate_upload_rejects_missing_filename():
+    is_valid, message = module.FileUploadValidator.validate_upload("", "application/pdf", b"%PDF-1.4 sample")
+    assert is_valid is False
+    assert message == "Filename is required."
+
+
+def test_validate_upload_rejects_empty_file():
+    is_valid, message = module.FileUploadValidator.validate_upload("report.pdf", "application/pdf", b"")
+    assert is_valid is False
+    assert message == "Uploaded file is empty."
+
+
+def test_validate_upload_rejects_missing_extension():
+    is_valid, message = module.FileUploadValidator.validate_upload("report", "text/plain", b"hello")
+    assert is_valid is False
+    assert message == "File must include a valid extension."
+
+
+def test_validate_upload_rejects_dangerous_double_extension():
+    is_valid, message = module.FileUploadValidator.validate_upload("invoice.exe.pdf", "application/pdf", b"%PDF-1.4 sample")
+    assert is_valid is False
+    assert message == "Dangerous double-extension file names are not allowed."
+
+
+def test_validate_upload_rejects_disallowed_extension():
+    is_valid, message = module.FileUploadValidator.validate_upload("archive.zip", "application/zip", b"PK\x03\x04data")
+    assert is_valid is False
+    assert message == "Extension '.zip' is not allowed."
+
+
+def test_validate_upload_rejects_signature_mismatch():
+    is_valid, message = module.FileUploadValidator.validate_upload("image.png", "image/png", b"not-a-real-png")
+    assert is_valid is False
+    assert message == "File signature does not match an allowed file type."
+
+
+def test_validate_upload_rejects_declared_mime_mismatch():
+    is_valid, message = module.FileUploadValidator.validate_upload("report.pdf", "image/png", b"%PDF-1.4 sample")
+    assert is_valid is False
+    assert message == "Declared MIME type does not match the uploaded file content."
+
+
+def test_validate_upload_accepts_valid_pdf():
+    is_valid, message = module.FileUploadValidator.validate_upload("report.pdf", "application/pdf", b"%PDF-1.4 sample")
+    assert is_valid is True
+    assert message == "File passed server-side validation."
+
+
+def test_detect_signature_txt_utf8_and_binary_cases():
+    detected_txt = module.FileUploadValidator._detect_signature(b"plain text", "txt")
+    rejected_txt = module.FileUploadValidator._detect_signature(b"\xff\xfe\xff", "txt")
+    assert detected_txt is not None
+    assert detected_txt.extension == "txt"
+    assert rejected_txt is None
+
+
+def test_rate_limiter_allows_within_window_and_blocks_at_limit():
+    allowed_first, retry_first = module.RateLimiter.check_and_record("client-a", 100.0, 2, 10)
+    allowed_second, retry_second = module.RateLimiter.check_and_record("client-a", 101.0, 2, 10)
+    allowed_third, retry_third = module.RateLimiter.check_and_record("client-a", 102.0, 2, 10)
+    assert (allowed_first, retry_first) == (True, 0)
+    assert (allowed_second, retry_second) == (True, 0)
+    assert allowed_third is False
+    assert retry_third > 0
+
+
+def test_rate_limiter_drops_expired_entries_and_allows_new_request():
+    module.RATE_LIMIT_BUCKETS["client-b"] = [1.0, 2.0]
+    allowed, retry_after = module.RateLimiter.check_and_record("client-b", 20.0, 2, 5)
+    assert (allowed, retry_after) == (True, 0)
+    assert module.RATE_LIMIT_BUCKETS["client-b"] == [20.0]
+
+
+def test_validate_record_payload_rejects_non_object_body():
+    is_valid, errors = module.InputValidator.validate_record_payload(["not", "an", "object"])
+    assert is_valid is False
+    assert errors == {"body": "Request body must be a JSON object."}
+
+
+def test_validate_record_payload_reports_all_field_errors():
+    is_valid, errors = module.InputValidator.validate_record_payload(
+        {"name": "@", "description": 123, "priority": "urgent", "recordCount": 0}
+    )
+    assert is_valid is False
+    assert set(errors) == {"name", "description", "priority", "recordCount"}
+
+
+def test_validate_record_payload_accepts_valid_payload_and_none_description():
+    is_valid, errors = module.InputValidator.validate_record_payload(
+        {"name": "Quarterly Import", "description": None, "priority": "medium", "recordCount": 5}
+    )
+    assert is_valid is True
+    assert errors == {}
+
+
+def test_helpers_client_identifier_and_local_request_use_forwarded_and_loopback_data():
+    with module.app.test_request_context(
+        "/api/records",
+        headers={"X-Forwarded-For": "203.0.113.9, 10.0.0.1", "Host": "example.test"},
+        environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
+    ):
+        assert module.get_client_identifier() == "203.0.113.9"
+    with module.app.test_request_context(
+        "/api/records",
+        headers={"Host": "localhost:5000"},
+        environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+    ):
+        assert module.is_local_request() is True
+
+
+def test_enforce_https_redirects_non_local_insecure_requests_and_skips_when_disabled_or_secure(monkeypatch):
+    monkeypatch.setitem(module.app.config, "FORCE_HTTPS", True)
+    with module.app.test_request_context(
+        "http://example.test/api/records",
+        headers={"Host": "example.test"},
+        environ_overrides={"REMOTE_ADDR": "203.0.113.10", "wsgi.url_scheme": "http"},
+    ):
+        redirect_response = module.enforce_https()
+        assert redirect_response is not None
+        assert redirect_response.status_code == 308
+        assert redirect_response.location == "https://example.test/api/records"
+    monkeypatch.setitem(module.app.config, "FORCE_HTTPS", False)
+    with module.app.test_request_context(
+        "http://example.test/api/records",
+        headers={"Host": "example.test"},
+        environ_overrides={"REMOTE_ADDR": "203.0.113.10", "wsgi.url_scheme": "http"},
+    ):
+        assert module.enforce_https() is None
+    monkeypatch.setitem(module.app.config, "FORCE_HTTPS", True)
+    with module.app.test_request_context(
+        "http://example.test/api/records",
+        headers={"Host": "example.test", "X-Forwarded-Proto": "https"},
+        environ_overrides={"REMOTE_ADDR": "203.0.113.10", "wsgi.url_scheme": "http"},
+    ):
+        assert module.enforce_https() is None
+
+
+def test_add_security_headers_and_set_auth_cookie_apply_required_security_values(monkeypatch):
+    monkeypatch.setitem(module.app.config, "FORCE_HTTPS", True)
+    with module.app.app_context():
+        response = jsonify({"ok": True})
+        response = module.add_security_headers(response)
+        module.set_auth_cookie(response, "synthetic-token")
+        set_cookie_header = response.headers.get("Set-Cookie", "")
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+        assert "max-age=31536000" in response.headers["Strict-Transport-Security"]
+        assert "auth_token=synthetic-token" in set_cookie_header
+        assert "HttpOnly" in set_cookie_header
+        assert "Secure" in set_cookie_header
+        assert "SameSite=Lax" in set_cookie_header
+        assert "Path=/" in set_cookie_header
+
+
+def test_flask_endpoints_login_create_record_upload_and_security_summary_cover_success_and_error_paths(client, monkeypatch):
+    login_error = client.post("/api/auth/login", json={})
+    assert login_error.status_code == 400
+    assert login_error.get_json() == {"error": "username is required."}
+
+    login_ok = client.post("/api/auth/login", json={"username": "security.user@example.test"})
+    assert login_ok.status_code == 200
+    assert login_ok.get_json() == {"message": "Login successful."}
+    assert "HttpOnly" in login_ok.headers.get("Set-Cookie", "")
+
+    monkeypatch.setattr(module.RateLimiter, "check_and_record", lambda client_key, now, max_requests, window_seconds: (True, 0))
+
+    record_error = client.post("/api/records", json={"name": "@", "priority": "urgent", "recordCount": 0})
+    assert record_error.status_code == 400
+    record_error_body = record_error.get_json()
+    assert record_error_body["error"] == "Validation failed."
+    assert {"name", "priority", "recordCount"}.issubset(record_error_body["details"].keys())
+
+    record_ok = client.post(
+        "/api/records",
+        json={"name": "Quarterly Import", "description": "Safe sample payload", "priority": "medium", "recordCount": 5},
+    )
+    assert record_ok.status_code == 201
+    record_ok_body = record_ok.get_json()
+    assert record_ok_body["message"] == "Record created successfully."
+    assert record_ok_body["record"]["id"] == 1
+    assert record_ok_body["record"]["createdByClient"] == "127.0.0.1"
+
+    upload_missing = client.post("/api/uploads", data={}, content_type="multipart/form-data")
+    assert upload_missing.status_code == 400
+    assert upload_missing.get_json() == {"error": "file is required in multipart form-data."}
+
+    upload_ok = client.post(
+        "/api/uploads",
+        data={"file": (BytesIO(b"%PDF-1.4 sample"), "report.pdf", "application/pdf")},
+        content_type="multipart/form-data",
+    )
+    assert upload_ok.status_code == 200
+    assert upload_ok.get_json() == {
+        "message": "File accepted after server-side validation.",
+        "filename": "report.pdf",
+        "size": 15,
+    }
+
+    summary = client.get("/api/health/security-summary")
+    assert summary.status_code == 200
+    summary_body = summary.get_json()
+    assert summary_body["controls"]["uploadValidation"] is True
+    assert summary_body["controls"]["rateLimiting"] is True
+    assert "HttpOnly" in summary_body["controls"]["secureCookieAttributes"]
+
+
+def test_create_record_rate_limited_and_upload_rejected_by_validator(client, monkeypatch):
+    monkeypatch.setattr(module.RateLimiter, "check_and_record", lambda client_key, now, max_requests, window_seconds: (False, 7))
+    rate_limited = client.post(
+        "/api/records",
+        json={"name": "Quarterly Import", "description": "Safe sample payload", "priority": "medium", "recordCount": 5},
+    )
+    assert rate_limited.status_code == 429
+    assert rate_limited.get_json() == {"error": "Rate limit exceeded. Try again later."}
+    assert rate_limited.headers["Retry-After"] == "7"
+
+    monkeypatch.setattr(
+        module.FileUploadValidator,
+        "validate_upload",
+        lambda filename, content_type, file_bytes: (False, "Dangerous double-extension file names are not allowed."),
+    )
+    upload_rejected = client.post(
+        "/api/uploads",
+        data={"file": (BytesIO(b"%PDF-1.4 sample"), "invoice.exe.pdf", "application/pdf")},
+        content_type="multipart/form-data",
+    )
+    assert upload_rejected.status_code == 400
+    assert upload_rejected.get_json() == {"error": "Dangerous double-extension file names are not allowed."}
+--- END CODE: test_vapt_security_controls.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py
+    AllowedFileType                         -> TC09
+    FileUploadValidator.validate_upload     -> TC01, TC02, TC03, TC04, TC05, TC06, TC07, TC08, TC18, TC19
+      branch: filename blank = true        -> TC01
+      branch: filename blank = false       -> TC02, TC03, TC04, TC05, TC06, TC07, TC08, TC18, TC19
+      branch: file_bytes empty = true      -> TC02
+      branch: file_bytes empty = false     -> TC03, TC04, TC05, TC06, TC07, TC08, TC18, TC19
+      branch: len(parts) < 2 = true        -> TC03
+      branch: len(parts) < 2 = false       -> TC04, TC05, TC06, TC07, TC08, TC18, TC19
+      branch: dangerous extension hit      -> TC04
+      branch: dangerous extension miss     -> TC05, TC06, TC07, TC08, TC18
+      branch: extension allowed = false    -> TC05
+      branch: extension allowed = true     -> TC06, TC07, TC08, TC18
+      branch: detected_type is None        -> TC06
+      branch: detected_type found          -> TC07, TC08, TC18
+      branch: detected extension mismatch  -> NOT COVERED
+      branch: declared MIME mismatch       -> TC07
+      branch: declared MIME match/blank    -> TC08, TC18
+      branch: success return               -> TC08, TC18
+    FileUploadValidator._detect_signature   -> TC06, TC08, TC09
+      branch: allowed_type extension skip  -> TC06, TC08, TC09
+      branch: txt decode success           -> TC09
+      branch: txt decode UnicodeError      -> TC09
+      branch: binary signature match       -> TC08
+      branch: no match returns None        -> TC06
+    RateLimiter.check_and_record            -> TC10, TC11
+      branch: expired timestamps removed   -> TC11
+      branch: limit reached                -> TC10
+      branch: request appended             -> TC10, TC11
+    InputValidator.validate_record_payload  -> TC12, TC13, TC14, TC18
+      branch: payload not dict             -> TC12
+      branch: payload dict                 -> TC13, TC14, TC18
+      branch: invalid empty name           -> TC18
+      branch: invalid name pattern         -> TC13
+      branch: valid name                   -> TC14, TC18
+      branch: description is None          -> TC14
+      branch: description wrong type       -> TC13
+      branch: description too long         -> NOT COVERED
+      branch: description valid string     -> TC18
+      branch: invalid priority             -> TC13, TC18
+      branch: valid priority               -> TC14, TC18
+      branch: recordCount wrong type       -> NOT COVERED
+      branch: recordCount out of range     -> TC13, TC18
+      branch: recordCount valid            -> TC14, TC18
+      branch: success return               -> TC14, TC18
+    get_client_identifier                   -> TC15, TC18
+      branch: X-Forwarded-For present      -> TC15
+      branch: fallback to remote_addr      -> TC18
+    is_local_request                        -> TC15, TC16
+      branch: local request true           -> TC15
+      branch: local request false          -> TC16
+    enforce_https                           -> TC16
+      branch: FORCE_HTTPS disabled         -> TC16
+      branch: local request bypass         -> NOT COVERED
+      branch: insecure non-local redirect  -> TC16
+      branch: already https                -> TC16
+    add_security_headers                    -> TC17
+      branch: HSTS added when enabled      -> TC17
+      branch: HSTS skipped when disabled   -> NOT COVERED
+    set_auth_cookie                         -> TC17, TC18
+    login                                   -> TC18
+      branch: invalid username             -> TC18
+      branch: success                      -> TC18
+    create_record                           -> TC18, TC19
+      branch: rate limited                 -> TC19
+      branch: allowed past limiter         -> TC18
+      branch: payload invalid              -> TC18
+      branch: payload valid                -> TC18
+      branch: success                      -> TC18
+    upload_file                             -> TC18, TC19
+      branch: missing file                 -> TC18
+      branch: validator rejected           -> TC19
+      branch: validator accepted           -> TC18
+    security_summary                        -> TC18
+  CODE/Code_Output_New/104091_3/README.md
+    No executable source code              -> Not applicable for unit-test coverage
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 92%  (ESTIMATE)
+  Branch Coverage: 89% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py:FileUploadValidator.validate_upload branch detected extension mismatch - unreachable with current _detect_signature filtering by final extension
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py:InputValidator.validate_record_payload branch description too long - not covered by current tests
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py:InputValidator.validate_record_payload branch recordCount wrong type - not covered by current tests
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py:enforce_https local request bypass branch - not covered by current tests
+  CODE/Code_Output_New/104091_3/vapt_security_controls.py:add_security_headers HSTS skipped when disabled - not covered by current tests
+3.4 How To Run And Measure
+  1. pip install pytest pytest-cov flask
+  2. place the test files as shown in Section 2
+  3. pytest CODE/Code_Output_New/104091_3/test_vapt_security_controls.py --cov=CODE/Code_Output_New/104091_3/vapt_security_controls.py --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
