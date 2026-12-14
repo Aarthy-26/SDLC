@@ -1,149 +1,108 @@
 # 104091 - fix medium issue for vapt report
 
-## What This Does
-This folder contains a standalone Java 17 HTTP server that demonstrates backend-focused fixes for the medium-severity VAPT items explicitly identified in the work item comments and description. The implementation focuses on:
-- rejecting dangerous double-extension file uploads,
-- validating uploaded file signatures and MIME types on the server,
-- rate limiting record creation to reduce queue exhaustion risk,
-- enforcing server-side input validation,
-- issuing cookies with secure attributes,
-- redirecting HTTP requests to HTTPS intent through configuration-aware behavior,
-- adding clickjacking protections with `X-Frame-Options` and CSP `frame-ancestors 'none'`.
+## What This Code Does
+This standalone Python delivery implements backend-focused protections for the medium VAPT findings called out in the Azure DevOps user story. It validates file uploads on the server, limits record creation requests, validates payloads on the server side, builds secure authentication cookies, enforces HTTPS usage, and returns clickjacking protection headers.
 
-It is designed as a standalone deliverable because the repository contents could not be read, so no repo-specific classes could be safely reused.
+## How It Works
+1. `default_file_upload_policy()` defines the allowed file extensions, MIME types, dangerous extensions, and magic byte signatures.
+2. `FileUploadValidator.validate_upload()` checks the uploaded file name, MIME type, and file signature before processing.
+3. `InMemoryRateLimiter.check_allowed()` limits repeated record-creation requests by client key within a time window.
+4. `RecordInputValidator.validate_record_payload()` applies server-side validation rules to the request payload.
+5. `build_auth_cookie()` creates a secure `Set-Cookie` value with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
+6. `enforce_https_url()` and `validate_request_transport()` ensure insecure HTTP usage is rejected or corrected.
+7. `security_headers()` returns `X-Frame-Options` and `Content-Security-Policy` headers to mitigate clickjacking.
+8. `main()` demonstrates each requirement with safe sample inputs.
 
-## Requirement Summary
-### Requirements
-- **R1 [WI]** Reject dangerous double-extension uploads on the backend.
-  - Implemented by `src/security/VaptSecurityServer.java -> UploadHandler -> handle`
-- **R2 [WI-COMMENT]** Validate file signatures (magic bytes) and MIME types on the server before files are queued or processed.
-  - Implemented by `src/security/VaptSecurityServer.java -> FileValidationService -> validateUpload`
-- **R3 [WI]** Add backend rate limiting to prevent unlimited record creation and workflow queue exhaustion.
-  - Implemented by `src/security/VaptSecurityServer.java -> RecordHandler -> handle`, `RateLimiter`
-- **R4 [WI]** Add missing server-side input validation so UI restrictions cannot be bypassed.
-  - Implemented by `src/security/VaptSecurityServer.java -> InputValidationService -> validateRecordRequest`
-- **R5 [WI]** Configure cookies securely with `HttpOnly`.
-  - Implemented by `src/security/VaptSecurityServer.java -> AuthHandler -> handle`, `SecurityHeadersUtil`
-- **R6 [WI-COMMENT]** Backend auth endpoints must issue cookies through `Set-Cookie` with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
-  - Implemented by `src/security/VaptSecurityServer.java -> AuthHandler -> handle`
-- **R7 [WI]** Prevent insecure communication over HTTP and prefer HTTPS.
-  - Implemented by `src/security/VaptSecurityServer.java -> SecurityHeadersUtil -> applyBaseHeaders`, `main`
-- **R8 [WI]** Add clickjacking protection using `X-Frame-Options: DENY` or CSP `frame-ancestors 'none'`.
-  - Implemented by `src/security/VaptSecurityServer.java -> SecurityHeadersUtil -> applyBaseHeaders`
-- **R9 [WI-COMMENT]** The protected shell visibility issue is not reproducible and should not be newly implemented as a feature change.
-  - Reflected by omission of unauthenticated shell behavior changes and documented in assumptions.
-
-### Acceptance Criteria
-- **AC1 [WI-COMMENT]** Files such as `.exe.pdf` and `.bat.pdf` are rejected.
-  - `FileValidationService`
-- **AC2 [WI-COMMENT]** Server validates magic bytes and MIME types before processing.
-  - `FileValidationService`
-- **AC3 [WI]** Record creation is throttled when repeated too quickly.
-  - `RateLimiter`
-- **AC4 [WI]** Server rejects invalid payloads even if clients bypass UI validation.
-  - `InputValidationService`
-- **AC5 [WI-COMMENT]** Auth cookies use `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
-  - `AuthHandler`
-- **AC6 [WI]** Security headers include clickjacking protection.
-  - `SecurityHeadersUtil`
-- **AC7 [WI]** HTTP requests are discouraged or redirected when HTTPS base URL is configured.
-  - `main`, `SecurityHeadersUtil`
-
-## Folder Structure
+## Files In This Folder
 ```text
 104091/
-├── README.md                              # Delivery notes, requirement mapping, setup and usage
-└── src/
-    └── security/
-        └── VaptSecurityServer.java        # Standalone Java server implementing the requested backend security fixes
+├── main.py     # START HERE - runnable standalone backend security hardening utility
+└── README.md   # Documentation, setup, requirement mapping, and usage guide
 ```
 
-## Where To Place Each File
-- `README.md` -> `CODE/Code_Output_New/104091/README.md` **NEW**
-- `src/security/VaptSecurityServer.java` -> `CODE/Code_Output_New/104091/src/security/VaptSecurityServer.java` **NEW**
+## Requirement Summary
+- R1 [WI] Reject dangerous double-extension uploads such as `.exe.pdf` -> `main.py -> FileUploadValidator -> validate_filename`
+- R2 [WI-COMMENT] Validate MIME type and file signature on the server before queueing or processing -> `main.py -> FileUploadValidator -> validate_mime_type / validate_file_signature / validate_upload`
+- R3 [WI] Prevent unlimited record creation and workflow queue exhaustion with rate limiting -> `main.py -> InMemoryRateLimiter -> check_allowed`
+- R4 [WI] Enforce server-side validation so UI restrictions cannot be bypassed -> `main.py -> RecordInputValidator -> validate_record_payload`
+- R5 [WI-COMMENT] Issue authentication cookies with `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/` -> `main.py -> build_auth_cookie`
+- R6 [WI] Prevent insecure HTTP usage and require HTTPS -> `main.py -> enforce_https_url / validate_request_transport`
+- R7 [WI] Add clickjacking protection headers -> `main.py -> security_headers`
+- AC1 [WI-COMMENT] Protected application shell visibility finding marked not reproducible -> documented in `main.py -> main`
 
 ## Setup
-1. Install **Java 17+**.
-2. Save the folder under the target project or keep it standalone for review.
-3. Set optional environment variables:
-   - `APP_PORT` - server port, default `8080`
-   - `APP_PUBLIC_BASE_URL` - public base URL; use an HTTPS URL in non-local environments
-   - `AUTH_COOKIE_NAME` - authentication cookie name, default `AAVA_SESSION`
-4. Compile the code:
-   ```bash
-   javac -d out src/security/VaptSecurityServer.java
-   ```
-5. Run the server:
-   ```bash
-   java -cp out security.VaptSecurityServer
-   ```
+1. Install Python 3.10 or later.
+2. No package installation is required because only the Python standard library is used.
+3. Optional environment variables:
+   - `RATE_LIMIT_WINDOW_SECONDS` - fixed window duration in seconds, default `60`
+   - `RATE_LIMIT_MAX_REQUESTS` - max requests per window, default `2`
+   - `REQUIRE_HTTPS` - set to `false` only for local development, default `true`
+4. No database or SQL setup is required for this standalone utility.
 
-## How To Run
-### Start server
+## How To Use / Run
+From inside the `104091/` folder:
+
 ```bash
-javac -d out src/security/VaptSecurityServer.java && java -cp out security.VaptSecurityServer
+python main.py
 ```
 
-### Sample requests
-#### 1. Create auth cookie
-```bash
-curl -i -X POST http://localhost:8080/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username":"reviewer@example.test","password":"Password123!"}'
-```
+Expected console output includes:
+- one valid upload accepted
+- one dangerous double-extension upload rejected
+- one record creation request blocked by rate limiting
+- one valid payload accepted and normalized
+- a secure `Set-Cookie` string
+- an HTTP request rejected when HTTPS is required
+- clickjacking protection headers displayed
 
-#### 2. Create a rate-limited record
-```bash
-curl -i -X POST http://localhost:8080/api/records \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Quarterly Governance Scan","priority":"MEDIUM","ownerEmail":"owner@example.test","description":"Queue one governance workflow item."}'
-```
+## Inputs And Outputs
+### Inputs
+- Upload file name, bytes, and MIME type passed to `FileUploadValidator.validate_upload()`
+- Client key passed to `InMemoryRateLimiter.check_allowed()`
+- Record payload dictionary passed to `RecordInputValidator.validate_record_payload()`
+- Cookie name and token passed to `build_auth_cookie()`
+- URL or HTTPS flag passed to HTTPS validation functions
 
-#### 3. Upload a valid PDF signature sample
-```bash
-printf '%s' '%PDF-demo' > sample.pdf
-curl -i -X POST http://localhost:8080/api/upload \
-  -H "Content-Type: application/pdf" \
-  --data-binary @sample.pdf \
-  "http://localhost:8080/api/upload?filename=report.pdf"
-```
+### Outputs
+- `True` for accepted validations
+- `SecurityValidationError` for rejected security conditions
+- Dictionary of security headers from `security_headers()`
+- Secure `Set-Cookie` header string from `build_auth_cookie()`
+- Demonstration output printed by `main()`
 
-#### 4. Upload a blocked double-extension file
-```bash
-printf '%s' 'MZ-malicious-demo' > bad.bin
-curl -i -X POST http://localhost:8080/api/upload \
-  -H "Content-Type: application/pdf" \
-  --data-binary @bad.bin \
-  "http://localhost:8080/api/upload?filename=virus.exe.pdf"
-```
+## Configuration
+- `RATE_LIMIT_WINDOW_SECONDS`: controls the active rate limit window.
+- `RATE_LIMIT_MAX_REQUESTS`: controls how many create requests are allowed within the window.
+- `REQUIRE_HTTPS`: when not set to `false`, insecure requests are rejected.
 
-## Expected Result
-- Login returns `200 OK` and a `Set-Cookie` header containing `HttpOnly; Secure; SameSite=Lax; Path=/`.
-- Repeated record creation from the same client eventually returns `429 Too Many Requests`.
-- Invalid record payloads return `400 Bad Request` with validation messages.
-- Dangerous upload names or mismatched MIME/signature combinations return `400 Bad Request`.
-- Responses include `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`.
+## Errors And Troubleshooting
+- `Dangerous double extension detected` -> the uploaded file name contains a blocked extension before an allowed extension.
+- `MIME type 'unknown' is not allowed` -> provide a valid server-side MIME type or upload a supported file format.
+- `File signature does not match expected format` -> file content does not match the declared extension.
+- `Rate limit exceeded for record creation` -> too many create requests arrived in the configured window.
+- `Missing required field` or field-specific validation errors -> server-side payload validation blocked malformed input.
+- `HTTPS is required for this endpoint` -> the request came over insecure transport while HTTPS enforcement is enabled.
+
+## Where To Place Each File
+- `main.py` -> backend utility or service layer in the target API project; **NEW**
+- `README.md` -> same folder as the delivered code for operational guidance; **NEW**
 
 ## Next Steps
-1. Replace the in-memory rate limiter with Redis or the repo's standard distributed cache for multi-instance deployments.
-2. Replace the demo login flow with the project's real authentication provider.
-3. Plug upload validation into the real file persistence or workflow queue before enqueueing any document.
-4. Enforce TLS at the ingress, load balancer, reverse proxy, and application config.
-5. If the target repo exposes filters/interceptors/middleware for headers and cookies, migrate the standalone logic into those components.
+1. Move `FileUploadValidator` into the real upload endpoint or middleware.
+2. Replace the in-memory rate limiter with a shared production store such as Redis or an API gateway policy.
+3. Use `build_auth_cookie()` inside login, token, or refresh endpoints.
+4. Apply `security_headers()` in response middleware or reverse-proxy configuration.
+5. Enforce HTTPS at both application and ingress/load-balancer layers.
 
 ## Assumptions
-- **ASSUMPTION: not found in repo** No repo classes could be reused because both Azure DevOps repo reads failed with authentication errors.
-- **ASSUMPTION: not found in repo** A standalone Java implementation is acceptable because backend security changes were explicitly required and repo contents were unavailable.
-- The work item did not provide exact API contracts, so demonstration endpoints were created for login, record creation, and upload validation.
-- The comment stating the protected shell visibility issue is not reproducible takes precedence over the broader story description for that item.
-- HTTPS redirection is demonstrated through configuration-aware response behavior and security guidance; a production reverse proxy should terminate TLS.
+- Repo content could not be read because the provided Azure DevOps repository access failed authentication.
+- A standalone implementation is acceptable when repo reuse cannot be confirmed.
+- The work item comment narrows backend implementation scope primarily to file validation and cookie security, but the story description still asks for broader medium issue handling, so the delivery includes backend-safe examples for all unresolved medium findings except the one explicitly marked not reproducible.
+- Rate limiting is shown with in-memory state for demonstration only.
 
 ## Inputs Used
 - Work item: `104091`
-- Repo links attempted:
-  - `https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-reporting?path=%2F&version=GBrelease-qe&_a=contents`
-  - `https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-fe?path=%2F&version=GBrelease-qe&_a=contents`
-- Docs: No doc given
-- Notes:
-  - Work item comments were used, including the later correction that issue 1 was not reproducible.
-  - Both repo reads failed due to Azure DevOps authentication errors, so repo inventory and reuse could not be completed.
+- Pasted requirement text: none
+- Doc files: none
+- Repo link: `https://dev.azure.com/ascendionava/insights-governance/_git/insights-governance-reporting?path=%2F&version=GBrelease-qe&_a=contents`
+- Repo read result: failed with `Authentication failed. Invalid or unauthorized PAT.`
