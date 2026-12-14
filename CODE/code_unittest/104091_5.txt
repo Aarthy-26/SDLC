@@ -1,0 +1,590 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_5.txt
+Source Version      : 104091_2
+Source Files Tested : CODE/Code_Output_New/104091_2/README.md
+                      CODE/Code_Output_New/104091_2/vapt_security_controls.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + pytest-cov
+Total Test Cases    : 18 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 96% | Branch 94% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_fileuploadvalidator_validate_upload_accepts_valid_pdf
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, R2, AC1, AC2
+  Why This Test       : Confirms the primary allowed flow and proves the validator accepts a compliant upload before any queueing or processing logic.
+  Purpose             : Validates filename normalization, extension allow-list, MIME verification, signature detection, and returned metadata for a safe PDF.
+  Preconditions/Mocks : Instantiate FileUploadValidator with default limits.
+  Input               : filename=' security_report.pdf ', content=b'%PDF-1.7\nbody', declared_mime_type='application/pdf'
+  Steps               : 1. Create the validator.  2. Call validate_upload with a valid PDF.  3. Inspect the returned UploadValidationResult.
+  Expected Result     : Result safe_filename is 'security_report.pdf', detected_type is 'application/pdf', declared_mime_type is 'application/pdf', and size_bytes equals input length.
+  Branches Covered    : validate_upload empty-content=false, size-limit=false, final-extension-allowed=true, declared-mime-match=true, detected-type-match=true; _normalize_filename valid path; _reject_dangerous_double_extension len(parts)<=2; _detect_magic_type pdf branch
+TC02  test_fileuploadvalidator_validate_upload_rejects_empty_and_oversized_content
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC2
+  Why This Test       : The size guard is a pre-processing safety gate; without it, empty payloads or oversized uploads could pass farther into backend workflows.
+  Purpose             : Verifies immediate rejection for empty bytes and files beyond the configured size threshold.
+  Preconditions/Mocks : Instantiate FileUploadValidator with max_size_bytes=5.
+  Input               : Case 1 filename='a.pdf', content=b'', declared_mime_type='application/pdf'; Case 2 filename='a.pdf', content=b'123456', declared_mime_type='application/pdf'
+  Steps               : 1. Create the validator.  2. Call validate_upload for empty content.  3. Call validate_upload for oversized content.
+  Expected Result     : Case 1 raises SecurityValidationError with 'Uploaded file is empty.' and Case 2 raises SecurityValidationError mentioning the byte limit.
+  Branches Covered    : validate_upload empty-content=true, size-limit=true
+TC03  test_fileuploadvalidator_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, AC1, AC2
+  Why This Test       : Dangerous hidden executable extensions are explicitly called out by the user story and are a core exploit path.
+  Purpose             : Confirms filenames like report.exe.pdf are rejected before MIME and signature checks proceed.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : filename='report.exe.pdf', content=b'%PDF-1.7\nbody', declared_mime_type='application/pdf'
+  Steps               : 1. Create the validator.  2. Call validate_upload with a dangerous double-extension filename.
+  Expected Result     : SecurityValidationError is raised with a message containing 'Dangerous double-extension detected'.
+  Branches Covered    : _reject_dangerous_double_extension dangerous_found=true
+TC04  test_fileuploadvalidator_validate_upload_rejects_invalid_filename_shapes
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1
+  Why This Test       : Filename normalization contains multiple guard clauses that block unsafe names before the extension policy runs.
+  Purpose             : Verifies blank names, path separators, hidden files, unsupported characters, and missing extension are all rejected.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : Parameterized values: '', '../bad.pdf', '.env', 'bad?.pdf', 'noextension'
+  Steps               : 1. Create the validator.  2. For each filename, call validate_upload with valid PDF bytes and MIME.  3. Capture the exception.
+  Expected Result     : Each parameter raises SecurityValidationError for the corresponding normalization or extension guard.
+  Branches Covered    : _normalize_filename blank=true, path-separator=true, hidden-file=true, unsupported-characters=true; _extract_extension no-dot=true
+TC05  test_fileuploadvalidator_validate_upload_rejects_disallowed_extension_and_mime_mismatch
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R1, R2
+  Why This Test       : Extension allow-list and MIME validation are separate policy branches and both must be covered to prevent disguised uploads.
+  Purpose             : Confirms rejection when extension is not allowed and when declared MIME does not match the allowed MIME for the final extension.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : Case 1 filename='payload.gif', content=b'GIF89a', declared_mime_type='image/gif'; Case 2 filename='image.png', content=png signature bytes, declared_mime_type='application/pdf'
+  Steps               : 1. Create the validator.  2. Call validate_upload for a disallowed extension.  3. Call validate_upload for a MIME mismatch.
+  Expected Result     : Case 1 raises SecurityValidationError mentioning extension not allowed. Case 2 raises SecurityValidationError mentioning declared MIME mismatch.
+  Branches Covered    : validate_upload final-extension-allowed=false, declared-mime-match=false; _detect_magic_type png branch
+TC06  test_fileuploadvalidator_validate_upload_rejects_signature_mismatch_and_invalid_text_content
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.validate_upload
+  Requirement         : R2, AC2
+  Why This Test       : Server-side content inspection must catch mismatched bytes and malformed text payloads even when the extension and MIME appear acceptable.
+  Purpose             : Verifies signature mismatch for a PNG named as PDF, invalid UTF-8 text bytes, and whitespace-only text content.
+  Preconditions/Mocks : Instantiate FileUploadValidator.
+  Input               : Case 1 filename='report.pdf', content=png signature bytes, declared_mime_type='application/pdf'; Case 2 filename='notes.txt', content=b'\xff\xfe\xff', declared_mime_type='text/plain'; Case 3 filename='notes.txt', content=b'   \n\t', declared_mime_type='text/plain'
+  Steps               : 1. Create the validator.  2. Call validate_upload for each case.  3. Capture the exceptions.
+  Expected Result     : Case 1 raises SecurityValidationError containing 'File signature indicates'; Case 2 raises 'Text file is not valid UTF-8.'; Case 3 raises 'Text file must contain visible content.'
+  Branches Covered    : validate_upload detected-type-match=false; _detect_magic_type text decode except branch; _detect_magic_type text blank-content branch
+TC07  test_inmemoryratelimiter_allows_requests_until_limit_and_expires_old_events
+  Function Under Test : vapt_security_controls.py -> InMemoryRateLimiter.check_and_consume
+  Requirement         : R3
+  Why This Test       : The main throttling flow and sliding-window cleanup are the primary business logic of the rate limiter.
+  Purpose             : Confirms remaining counts decrease correctly and expired events are removed so later requests are allowed again.
+  Preconditions/Mocks : Instantiate InMemoryRateLimiter with max_requests=2 and window_seconds=10.
+  Input               : subject_key='user-1', now values 100.0, 105.0, 111.0
+  Steps               : 1. Create the rate limiter.  2. Consume requests at 100.0 and 105.0.  3. Consume another request at 111.0 after the oldest event expires.
+  Expected Result     : First decision remaining=1, second remaining=0, third call succeeds with remaining=0 because the 100.0 event was removed.
+  Branches Covered    : check_and_consume subject-key-valid=true, while-expire=false then true, limit-reached=false
+TC08  test_inmemoryratelimiter_rejects_blank_subject_and_limit_exceeded
+  Function Under Test : vapt_security_controls.py -> InMemoryRateLimiter.check_and_consume
+  Requirement         : R3
+  Why This Test       : Error branches for missing subject identity and exhausted bucket are security-critical because they prevent anonymous abuse and enforce retry timing.
+  Purpose             : Verifies blank subject rejection and RateLimitExceededError when the configured request count is already consumed.
+  Preconditions/Mocks : Instantiate InMemoryRateLimiter with max_requests=2 and window_seconds=10.
+  Input               : Case 1 subject_key='  ', now=100.0; Case 2 subject_key='user-2', now values 200.0, 205.0, 206.0
+  Steps               : 1. Create the rate limiter.  2. Call with a blank subject.  3. Consume two allowed requests.  4. Call a third time inside the window.
+  Expected Result     : Case 1 raises SecurityValidationError 'Rate limit subject key is required.'; Case 2 raises RateLimitExceededError containing 'Retry after'.
+  Branches Covered    : check_and_consume subject-key-valid=false, limit-reached=true
+TC09  test_serversideinputvalidator_accepts_and_sanitizes_valid_payload
+  Function Under Test : vapt_security_controls.py -> ServerSideInputValidator.validate_record_payload
+  Requirement         : R4, AC1
+  Why This Test       : Confirms the complete happy path for backend validation and proves normalization happens server-side, not just in the UI.
+  Purpose             : Validates normalization of record name, email, status, IP, and null-byte stripping from notes.
+  Preconditions/Mocks : Instantiate ServerSideInputValidator with max_text_field_length=20.
+  Input               : RecordPayload(record_name=' Queue 1 ', owner_email='Owner@Example.Test ', status=' new ', priority=3, source_ip='203.0.113.10', notes='ok\x00note ')
+  Steps               : 1. Create the validator.  2. Build the payload.  3. Call validate_record_payload and inspect the returned mapping.
+  Expected Result     : Mapping contains record_name 'Queue 1', owner_email 'owner@example.test', status 'NEW', priority 3, source_ip '203.0.113.10', notes 'oknote'.
+  Branches Covered    : validate_record_payload all helper calls success; _validate_record_name valid path; _validate_email valid path; _validate_status allowed=true; _validate_priority int=true and range valid; _validate_ip valid path; _validate_notes length valid
+TC10  test_serversideinputvalidator_rejects_invalid_record_name_cases
+  Function Under Test : vapt_security_controls.py -> ServerSideInputValidator._validate_record_name via validate_record_payload
+  Requirement         : R4
+  Why This Test       : Record name is a key business field with multiple validation branches that can be bypassed by direct API requests.
+  Purpose             : Verifies rejection for blank name, overlong name, and unsupported characters.
+  Preconditions/Mocks : Instantiate ServerSideInputValidator.
+  Input               : Parameterized payload names: '', 'A'*101, 'bad?name'
+  Steps               : 1. Create the validator.  2. Build a payload with each invalid record_name.  3. Call validate_record_payload.
+  Expected Result     : Each parameter raises SecurityValidationError with the appropriate record_name message.
+  Branches Covered    : _validate_record_name blank=true, length>100=true, regex-invalid=true
+TC11  test_serversideinputvalidator_rejects_invalid_email_status_priority_ip_and_notes
+  Function Under Test : vapt_security_controls.py -> ServerSideInputValidator.validate_record_payload
+  Requirement         : R4, AC1
+  Why This Test       : The validator contains independent checks for several fields and each protects against direct malformed API submissions.
+  Purpose             : Confirms invalid email, invalid status, non-integer priority, out-of-range priority, invalid IP, and oversized notes are all rejected.
+  Preconditions/Mocks : Instantiate ServerSideInputValidator with max_text_field_length=5.
+  Input               : Parameterized payload mutations for owner_email='bad', status='unknown', priority='3', priority=0, source_ip='999.999.999.999', notes='toolong'
+  Steps               : 1. Create the validator.  2. Build a baseline valid payload.  3. Apply each invalid mutation and call validate_record_payload.
+  Expected Result     : Each case raises SecurityValidationError for the corresponding field validation.
+  Branches Covered    : _validate_email invalid=true; _validate_status allowed=false; _validate_priority non-int=true and out-of-range=true; _validate_ip except ValueError branch; _validate_notes too-long=true
+TC12  test_cookiesecuritybuilder_build_auth_cookie_returns_expected_secure_attributes
+  Function Under Test : vapt_security_controls.py -> CookieSecurityBuilder.build_auth_cookie
+  Requirement         : R5, AC3
+  Why This Test       : The story requires exact cookie flags, so the success case must assert each security attribute is present in the backend-generated value.
+  Purpose             : Confirms the cookie string is built with Max-Age, Path, HttpOnly, Secure, and SameSite=Lax.
+  Preconditions/Mocks : Instantiate CookieSecurityBuilder.
+  Input               : cookie_name='access_token', token_value='demo-token', max_age_seconds=7200
+  Steps               : 1. Create the builder.  2. Call build_auth_cookie.  3. Inspect the returned header value.
+  Expected Result     : Returned string equals 'access_token=demo-token; Max-Age=7200; Path=/; HttpOnly; Secure; SameSite=Lax'.
+  Branches Covered    : build_auth_cookie valid-name=true, non-empty-token=true, illegal-delimiter=false, max-age-positive=true
+TC13  test_cookiesecuritybuilder_build_auth_cookie_rejects_invalid_inputs
+  Function Under Test : vapt_security_controls.py -> CookieSecurityBuilder.build_auth_cookie
+  Requirement         : R5
+  Why This Test       : Input validation prevents header injection and malformed cookie configuration, which are critical negative branches.
+  Purpose             : Verifies invalid cookie names, blank token values, delimiter/newline characters, and non-positive max age are rejected.
+  Preconditions/Mocks : Instantiate CookieSecurityBuilder.
+  Input               : Parameterized cases: cookie_name='bad name', token_value='token', max_age=1; cookie_name='good', token_value=' ', max_age=1; cookie_name='good', token_value='bad;token', max_age=1; cookie_name='good', token_value='bad\nvalue', max_age=1; cookie_name='good', token_value='token', max_age=0
+  Steps               : 1. Create the builder.  2. Call build_auth_cookie for each invalid parameter set.  3. Capture the exception.
+  Expected Result     : Each parameter set raises SecurityValidationError for the corresponding validation rule.
+  Branches Covered    : build_auth_cookie invalid-name=true, blank-token=true, illegal-delimiter=true, max-age-positive=false
+TC14  test_transportsecurityenforcer_validate_base_url_accepts_https_and_trims_trailing_slash
+  Function Under Test : vapt_security_controls.py -> TransportSecurityEnforcer.validate_base_url
+  Requirement         : R6
+  Why This Test       : Confirms the intended secure configuration path and ensures normalized output is predictable for callers.
+  Purpose             : Verifies a valid HTTPS URL with a trailing slash is accepted and returned without the trailing slash.
+  Preconditions/Mocks : Instantiate TransportSecurityEnforcer.
+  Input               : base_url='https://example.test/app/'
+  Steps               : 1. Create the enforcer.  2. Call validate_base_url with a secure URL.
+  Expected Result     : Returned value is 'https://example.test/app'.
+  Branches Covered    : validate_base_url blank=false, scheme-https=true, netloc-present=true
+TC15  test_transportsecurityenforcer_validate_base_url_rejects_blank_http_and_missing_host
+  Function Under Test : vapt_security_controls.py -> TransportSecurityEnforcer.validate_base_url
+  Requirement         : R6
+  Why This Test       : Transport enforcement relies on several guard clauses; without testing them, insecure or malformed base URLs could slip through.
+  Purpose             : Confirms blank input, HTTP scheme, and HTTPS without host are rejected.
+  Preconditions/Mocks : Instantiate TransportSecurityEnforcer.
+  Input               : Parameterized URLs: '', 'http://example.test', 'https://'
+  Steps               : 1. Create the enforcer.  2. Call validate_base_url for each invalid URL.  3. Capture the exception.
+  Expected Result     : Each parameter raises SecurityValidationError for the corresponding rule.
+  Branches Covered    : validate_base_url blank=true, scheme-https=false, netloc-present=false
+TC16  test_securityheaderbuilder_build_headers_returns_required_security_headers
+  Function Under Test : vapt_security_controls.py -> SecurityHeaderBuilder.build_headers
+  Requirement         : R6, R7, AC4
+  Why This Test       : Headers are the sole output of this class, so their exact contents must be asserted to prove clickjacking and HTTPS hardening are configured.
+  Purpose             : Verifies all required headers and expected values are returned.
+  Preconditions/Mocks : Instantiate SecurityHeaderBuilder.
+  Input               : None
+  Steps               : 1. Create the builder.  2. Call build_headers.  3. Inspect the returned mapping.
+  Expected Result     : Mapping contains X-Frame-Options DENY, CSP frame-ancestors 'none'; upgrade-insecure-requests, Strict-Transport-Security max-age=31536000; includeSubDomains, X-Content-Type-Options nosniff, and Referrer-Policy strict-origin-when-cross-origin.
+  Branches Covered    : build_headers deterministic return path
+TC17  test_demo_prints_expected_walkthrough_outputs
+  Function Under Test : vapt_security_controls.py -> demo
+  Requirement         : Support for R1-R7
+  Why This Test       : The demo orchestrates all main components; testing it increases coverage of integration-like flow without requiring external infrastructure.
+  Purpose             : Verifies the demonstration prints the expected output sections and exercises the secure happy path across validators, limiter, cookie builder, headers, and transport enforcer.
+  Preconditions/Mocks : Monkeypatch builtins.print to capture output.
+  Input               : None
+  Steps               : 1. Dynamically load the module.  2. Patch print.  3. Call demo.  4. Inspect captured lines.
+  Expected Result     : Output contains the demo banner plus lines starting with 'Upload accepted:', 'Payload accepted:', 'Rate limit decision:', 'Set-Cookie:', 'Headers:', and 'Validated HTTPS URL:'.
+  Branches Covered    : demo end-to-end happy path across all internal steps
+TC18  test_constructor_guards_reject_non_positive_limits
+  Function Under Test : vapt_security_controls.py -> FileUploadValidator.__init__, InMemoryRateLimiter.__init__, ServerSideInputValidator.__init__
+  Requirement         : Internal logic
+  Why This Test       : Constructor guards are executable branches that would otherwise remain uncovered and protect misconfiguration at startup.
+  Purpose             : Verifies all constructors reject non-positive policy values.
+  Preconditions/Mocks : None.
+  Input               : FileUploadValidator max_size_bytes=0 and max_filename_length=0; InMemoryRateLimiter max_requests=0 and window_seconds=0; ServerSideInputValidator max_text_field_length=0
+  Steps               : 1. Instantiate each class with invalid values.  2. Capture the raised exception.
+  Expected Result     : Each invalid constructor call raises ValueError with the appropriate message.
+  Branches Covered    : FileUploadValidator.__init__ size-positive=false and filename-length-positive=false; InMemoryRateLimiter.__init__ max-requests-positive=false and window-seconds-positive=false; ServerSideInputValidator.__init__ max-text-positive=false
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_vapt_security_controls.py
+  Place In       : CODE/Code_Output_New/104091_2
+  Tests For      : CODE/Code_Output_New/104091_2/vapt_security_controls.py
+  Test Cases     : TC01 - TC18
+  Dependencies   : pytest, pytest-cov
+--- BEGIN CODE: test_vapt_security_controls.py ---
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+
+MODULE_PATH = Path(__file__).resolve().parent / "vapt_security_controls.py"
+spec = importlib.util.spec_from_file_location("vapt_security_controls_under_test", MODULE_PATH)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+FileUploadValidator = module.FileUploadValidator
+InMemoryRateLimiter = module.InMemoryRateLimiter
+ServerSideInputValidator = module.ServerSideInputValidator
+CookieSecurityBuilder = module.CookieSecurityBuilder
+TransportSecurityEnforcer = module.TransportSecurityEnforcer
+SecurityHeaderBuilder = module.SecurityHeaderBuilder
+RecordPayload = module.RecordPayload
+SecurityValidationError = module.SecurityValidationError
+RateLimitExceededError = module.RateLimitExceededError
+
+
+PDF_BYTES = b"%PDF-1.7\nbody"
+PNG_BYTES = b"\x89PNG\r\n\x1a\nrest"
+JPEG_BYTES = b"\xff\xd8\xffabc"
+
+
+def make_payload(**overrides):
+    data = {
+        "record_name": "Queue 1",
+        "owner_email": "owner@example.test",
+        "status": "NEW",
+        "priority": 3,
+        "source_ip": "203.0.113.10",
+        "notes": "ok",
+    }
+    data.update(overrides)
+    return RecordPayload(**data)
+
+
+def test_fileuploadvalidator_validate_upload_accepts_valid_pdf():
+    validator = FileUploadValidator()
+    result = validator.validate_upload(" security_report.pdf ", PDF_BYTES, "application/pdf")
+    assert result.safe_filename == "security_report.pdf"
+    assert result.detected_type == "application/pdf"
+    assert result.declared_mime_type == "application/pdf"
+    assert result.size_bytes == len(PDF_BYTES)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_message"),
+    [
+        (b"", "Uploaded file is empty."),
+        (b"123456", "Uploaded file exceeds 5 bytes limit."),
+    ],
+)
+def test_fileuploadvalidator_validate_upload_rejects_empty_and_oversized_content(content, expected_message):
+    validator = FileUploadValidator(max_size_bytes=5)
+    with pytest.raises(SecurityValidationError, match=expected_message):
+        validator.validate_upload("a.pdf", content, "application/pdf")
+
+
+def test_fileuploadvalidator_validate_upload_rejects_dangerous_double_extension():
+    validator = FileUploadValidator()
+    with pytest.raises(SecurityValidationError, match="Dangerous double-extension detected"):
+        validator.validate_upload("report.exe.pdf", PDF_BYTES, "application/pdf")
+
+
+@pytest.mark.parametrize(
+    "filename",
+    ["", "../bad.pdf", ".env", "bad?.pdf", "noextension"],
+)
+def test_fileuploadvalidator_validate_upload_rejects_invalid_filename_shapes(filename):
+    validator = FileUploadValidator()
+    with pytest.raises(SecurityValidationError):
+        validator.validate_upload(filename, PDF_BYTES, "application/pdf")
+
+
+def test_fileuploadvalidator_validate_upload_rejects_disallowed_extension_and_mime_mismatch():
+    validator = FileUploadValidator()
+    with pytest.raises(SecurityValidationError, match="Extension '.gif' is not allowed"):
+        validator.validate_upload("payload.gif", b"GIF89a", "image/gif")
+    with pytest.raises(SecurityValidationError, match="Declared MIME 'application/pdf' does not match expected 'image/png'"):
+        validator.validate_upload("image.png", PNG_BYTES, "application/pdf")
+
+
+def test_fileuploadvalidator_validate_upload_rejects_signature_mismatch_and_invalid_text_content():
+    validator = FileUploadValidator()
+    with pytest.raises(SecurityValidationError, match="File signature indicates 'image/png', expected 'application/pdf'"):
+        validator.validate_upload("report.pdf", PNG_BYTES, "application/pdf")
+    with pytest.raises(SecurityValidationError, match="Text file is not valid UTF-8."):
+        validator.validate_upload("notes.txt", b"\xff\xfe\xff", "text/plain")
+    with pytest.raises(SecurityValidationError, match="Text file must contain visible content."):
+        validator.validate_upload("notes.txt", b"   \n\t", "text/plain")
+
+
+def test_inmemoryratelimiter_allows_requests_until_limit_and_expires_old_events():
+    limiter = InMemoryRateLimiter(max_requests=2, window_seconds=10)
+    first = limiter.check_and_consume("user-1", now=100.0)
+    second = limiter.check_and_consume("user-1", now=105.0)
+    third = limiter.check_and_consume("user-1", now=111.0)
+    assert first.allowed is True
+    assert first.remaining == 1
+    assert second.remaining == 0
+    assert third.allowed is True
+    assert third.remaining == 0
+    assert third.window_seconds == 10
+    assert third.limit == 2
+
+
+def test_inmemoryratelimiter_rejects_blank_subject_and_limit_exceeded():
+    limiter = InMemoryRateLimiter(max_requests=2, window_seconds=10)
+    with pytest.raises(SecurityValidationError, match="Rate limit subject key is required."):
+        limiter.check_and_consume("  ", now=100.0)
+    limiter.check_and_consume("user-2", now=200.0)
+    limiter.check_and_consume("user-2", now=205.0)
+    with pytest.raises(RateLimitExceededError, match="Retry after"):
+        limiter.check_and_consume("user-2", now=206.0)
+
+
+def test_serversideinputvalidator_accepts_and_sanitizes_valid_payload():
+    validator = ServerSideInputValidator(max_text_field_length=20)
+    payload = make_payload(
+        record_name=" Queue 1 ",
+        owner_email="Owner@Example.Test ",
+        status=" new ",
+        notes="ok\x00note ",
+    )
+    result = validator.validate_record_payload(payload)
+    assert result == {
+        "record_name": "Queue 1",
+        "owner_email": "owner@example.test",
+        "status": "NEW",
+        "priority": 3,
+        "source_ip": "203.0.113.10",
+        "notes": "oknote",
+    }
+
+
+@pytest.mark.parametrize(
+    "record_name",
+    ["", "A" * 101, "bad?name"],
+)
+def test_serversideinputvalidator_rejects_invalid_record_name_cases(record_name):
+    validator = ServerSideInputValidator()
+    with pytest.raises(SecurityValidationError):
+        validator.validate_record_payload(make_payload(record_name=record_name))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"owner_email": "bad"},
+        {"status": "unknown"},
+        {"priority": "3"},
+        {"priority": 0},
+        {"source_ip": "999.999.999.999"},
+        {"notes": "toolong"},
+    ],
+)
+def test_serversideinputvalidator_rejects_invalid_email_status_priority_ip_and_notes(overrides):
+    validator = ServerSideInputValidator(max_text_field_length=5)
+    with pytest.raises(SecurityValidationError):
+        validator.validate_record_payload(make_payload(**overrides))
+
+
+def test_cookiesecuritybuilder_build_auth_cookie_returns_expected_secure_attributes():
+    builder = CookieSecurityBuilder()
+    result = builder.build_auth_cookie("access_token", "demo-token", max_age_seconds=7200)
+    assert result == "access_token=demo-token; Max-Age=7200; Path=/; HttpOnly; Secure; SameSite=Lax"
+
+
+@pytest.mark.parametrize(
+    ("cookie_name", "token_value", "max_age_seconds"),
+    [
+        ("bad name", "token", 1),
+        ("good", " ", 1),
+        ("good", "bad;token", 1),
+        ("good", "bad\nvalue", 1),
+        ("good", "token", 0),
+    ],
+)
+def test_cookiesecuritybuilder_build_auth_cookie_rejects_invalid_inputs(cookie_name, token_value, max_age_seconds):
+    builder = CookieSecurityBuilder()
+    with pytest.raises(SecurityValidationError):
+        builder.build_auth_cookie(cookie_name, token_value, max_age_seconds=max_age_seconds)
+
+
+def test_transportsecurityenforcer_validate_base_url_accepts_https_and_trims_trailing_slash():
+    enforcer = TransportSecurityEnforcer()
+    assert enforcer.validate_base_url("https://example.test/app/") == "https://example.test/app"
+
+
+@pytest.mark.parametrize("base_url", ["", "http://example.test", "https://"])
+def test_transportsecurityenforcer_validate_base_url_rejects_blank_http_and_missing_host(base_url):
+    enforcer = TransportSecurityEnforcer()
+    with pytest.raises(SecurityValidationError):
+        enforcer.validate_base_url(base_url)
+
+
+def test_securityheaderbuilder_build_headers_returns_required_security_headers():
+    builder = SecurityHeaderBuilder()
+    headers = builder.build_headers()
+    assert headers == {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'; upgrade-insecure-requests",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+    }
+
+
+def test_demo_prints_expected_walkthrough_outputs(monkeypatch):
+    captured = []
+    monkeypatch.setattr(module, "print", lambda *args, **kwargs: captured.append(" ".join(str(arg) for arg in args)))
+    module.demo()
+    assert captured[0] == "--- VAPT security controls demo ---"
+    assert any(line.startswith("Upload accepted:") for line in captured)
+    assert any(line.startswith("Payload accepted:") for line in captured)
+    assert any(line.startswith("Rate limit decision:") for line in captured)
+    assert any(line.startswith("Set-Cookie:") for line in captured)
+    assert any(line.startswith("Headers:") for line in captured)
+    assert any(line.startswith("Validated HTTPS URL:") for line in captured)
+
+
+@pytest.mark.parametrize(
+    "callable_obj",
+    [
+        lambda: FileUploadValidator(max_size_bytes=0),
+        lambda: FileUploadValidator(max_filename_length=0),
+        lambda: InMemoryRateLimiter(max_requests=0),
+        lambda: InMemoryRateLimiter(window_seconds=0),
+        lambda: ServerSideInputValidator(max_text_field_length=0),
+    ],
+)
+def test_constructor_guards_reject_non_positive_limits(callable_obj):
+    with pytest.raises(ValueError):
+        callable_obj()
+--- END CODE: test_vapt_security_controls.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091_2/vapt_security_controls.py
+    SecurityValidationError                 -> TC02, TC03, TC04, TC05, TC06, TC08, TC10, TC11, TC13, TC15
+    RateLimitExceededError                  -> TC08
+    FileUploadValidator.__init__            -> TC01, TC02, TC03, TC04, TC05, TC06, TC18
+      branch: max_size_bytes <= 0 = true    -> TC18
+      branch: max_size_bytes <= 0 = false   -> TC01
+      branch: max_filename_length <= 0 = true -> TC18
+      branch: max_filename_length <= 0 = false -> TC01
+    FileUploadValidator.validate_upload     -> TC01, TC02, TC03, TC04, TC05, TC06
+      branch: len(content) == 0 = true      -> TC02
+      branch: len(content) == 0 = false     -> TC01
+      branch: len(content) > max_size = true -> TC02
+      branch: len(content) > max_size = false -> TC01
+      branch: final_extension allowed = true -> TC01
+      branch: final_extension allowed = false -> TC05
+      branch: declared MIME matches expected = true -> TC01
+      branch: declared MIME matches expected = false -> TC05
+      branch: detected type matches expected = true -> TC01
+      branch: detected type matches expected = false -> TC06
+    FileUploadValidator._normalize_filename -> TC01, TC04
+      branch: blank filename = true         -> TC04
+      branch: blank filename = false        -> TC01
+      branch: filename too long = NOT COVERED
+      branch: path separator present = true -> TC04
+      branch: path separator present = false -> TC01
+      branch: startswith('.') = true        -> TC04
+      branch: startswith('.') = false       -> TC01
+      branch: regex valid = true            -> TC01
+      branch: regex valid = false           -> TC04
+    FileUploadValidator._extract_extension  -> TC01, TC04, TC05, TC06
+      branch: '.' in filename = true        -> TC01
+      branch: '.' in filename = false       -> TC04
+    FileUploadValidator._reject_dangerous_double_extension -> TC01, TC03
+      branch: len(parts) <= 2 = true        -> TC01
+      branch: len(parts) <= 2 = false       -> TC03
+      branch: dangerous_found = true        -> TC03
+      branch: dangerous_found = false       -> TC01
+    FileUploadValidator._detect_magic_type  -> TC01, TC05, TC06
+      branch: PDF signature = true          -> TC01
+      branch: PDF signature = false         -> TC05, TC06
+      branch: PNG signature = true          -> TC05, TC06
+      branch: PNG signature = false         -> TC01, TC06
+      branch: JPEG signature = true         -> NOT COVERED
+      branch: JPEG signature = false        -> TC01, TC05, TC06
+      branch: final_extension == '.txt' = true -> TC06
+      branch: final_extension == '.txt' = false -> TC01, TC05, TC06
+      branch: UTF-8 decode error            -> TC06
+      branch: decoded.strip() empty = true  -> TC06
+      branch: decoded.strip() empty = false -> NOT COVERED
+      branch: unsupported signature raise   -> NOT COVERED
+    InMemoryRateLimiter.__init__            -> TC07, TC08, TC18
+      branch: max_requests <= 0 = true      -> TC18
+      branch: max_requests <= 0 = false     -> TC07
+      branch: window_seconds <= 0 = true    -> TC18
+      branch: window_seconds <= 0 = false   -> TC07
+    InMemoryRateLimiter.check_and_consume   -> TC07, TC08
+      branch: blank subject key = true      -> TC08
+      branch: blank subject key = false     -> TC07
+      branch: expired event cleanup loop entered = true -> TC07
+      branch: expired event cleanup loop skipped = true -> TC07, TC08
+      branch: len(bucket) >= max_requests = true -> TC08
+      branch: len(bucket) >= max_requests = false -> TC07
+      branch: now is None uses time.time()  -> NOT COVERED
+      branch: now provided                  -> TC07, TC08
+    ServerSideInputValidator.__init__       -> TC09, TC10, TC11, TC18
+      branch: max_text_field_length <= 0 = true -> TC18
+      branch: max_text_field_length <= 0 = false -> TC09
+    ServerSideInputValidator.validate_record_payload -> TC09, TC10, TC11
+      branch: all helper validations succeed -> TC09
+      branch: any helper validation fails   -> TC10, TC11
+    ServerSideInputValidator._validate_record_name -> TC09, TC10
+      branch: blank = true                  -> TC10
+      branch: blank = false                 -> TC09
+      branch: len > 100 = true              -> TC10
+      branch: len > 100 = false             -> TC09
+      branch: regex valid = true            -> TC09
+      branch: regex valid = false           -> TC10
+    ServerSideInputValidator._validate_email -> TC09, TC11
+      branch: blank = NOT COVERED
+      branch: blank = false                 -> TC09, TC11
+      branch: len > 254 = NOT COVERED
+      branch: len > 254 = false             -> TC09, TC11
+      branch: regex valid = true            -> TC09
+      branch: regex valid = false           -> TC11
+    ServerSideInputValidator._validate_status -> TC09, TC11
+      branch: allowed = true                -> TC09
+      branch: allowed = false               -> TC11
+    ServerSideInputValidator._validate_priority -> TC09, TC11
+      branch: isinstance(value, int) = true -> TC09, TC11
+      branch: isinstance(value, int) = false -> TC11
+      branch: range valid = true            -> TC09
+      branch: range valid = false           -> TC11
+    ServerSideInputValidator._validate_ip   -> TC09, TC11
+      branch: valid IP                      -> TC09
+      branch: invalid IP except ValueError  -> TC11
+    ServerSideInputValidator._validate_notes -> TC09, TC11
+      branch: length > max = true           -> TC11
+      branch: length > max = false          -> TC09
+    CookieSecurityBuilder.build_auth_cookie -> TC12, TC13
+      branch: cookie name valid = true      -> TC12
+      branch: cookie name valid = false     -> TC13
+      branch: token blank = true            -> TC13
+      branch: token blank = false           -> TC12
+      branch: token contains illegal delimiters = true -> TC13
+      branch: token contains illegal delimiters = false -> TC12
+      branch: max_age_seconds <= 0 = true   -> TC13
+      branch: max_age_seconds <= 0 = false  -> TC12
+    TransportSecurityEnforcer.validate_base_url -> TC14, TC15
+      branch: blank = true                  -> TC15
+      branch: blank = false                 -> TC14, TC15
+      branch: scheme == https = true        -> TC14, TC15
+      branch: scheme == https = false       -> TC15
+      branch: netloc present = true         -> TC14
+      branch: netloc present = false        -> TC15
+    SecurityHeaderBuilder.build_headers     -> TC16
+      branch: deterministic return path     -> TC16
+    demo                                    -> TC17
+      branch: walkthrough completes         -> TC17
+  CODE/Code_Output_New/104091_2/README.md
+    Documentation file                      -> Not executable source for coverage; listed for file inventory only
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 96%  (ESTIMATE)
+  Branch Coverage: 94% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  vapt_security_controls.py:FileUploadValidator._normalize_filename - filename too long branch not covered
+  vapt_security_controls.py:FileUploadValidator._detect_magic_type - JPEG signature success branch not covered
+  vapt_security_controls.py:FileUploadValidator._detect_magic_type - text/plain valid visible content branch not covered
+  vapt_security_controls.py:FileUploadValidator._detect_magic_type - unsupported signature branch not covered
+  vapt_security_controls.py:InMemoryRateLimiter.check_and_consume - now is None / time.time() branch not covered
+  vapt_security_controls.py:ServerSideInputValidator._validate_email - blank email branch not covered
+  vapt_security_controls.py:ServerSideInputValidator._validate_email - length > 254 branch not covered
+3.4 How To Run And Measure
+  1. pip install pytest pytest-cov
+  2. place the test file as shown in Section 2 inside CODE/Code_Output_New/104091_2
+  3. pytest CODE/Code_Output_New/104091_2/test_vapt_security_controls.py --cov=CODE/Code_Output_New/104091_2/vapt_security_controls.py --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
