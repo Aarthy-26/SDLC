@@ -1,0 +1,560 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_7.txt
+Source Version      : 104091_4
+Source Files Tested : CODE/Code_Output_New/104091_4/README.md
+                      CODE/Code_Output_New/104091_4/security_controls.py
+Language            : Python
+Test Framework      : pytest + unittest.mock + pytest-cov
+Total Test Cases    : 20 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 92% | Branch 92% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_csv_env_set_returns_defaults_when_env_blank
+  Function Under Test : security_controls.py -> _csv_env_set
+  Requirement         : Internal logic
+  Why This Test       : Confirms configuration falls back safely when environment values are absent; otherwise default extension/MIME behavior could be untested.
+  Purpose             : Verifies blank env input returns normalized default values.
+  Preconditions/Mocks : monkeypatch clears the environment variable.
+  Input               : env_name='TEST_ALLOWED', default_values=['.PDF', '.Txt']
+  Steps               : 1. Clear TEST_ALLOWED.  2. Call _csv_env_set.  3. Compare returned set.
+  Expected Result     : Returned set is {'.pdf', '.txt'}.
+  Branches Covered    : _csv_env_set raw blank branch
+TC02  test_csv_env_set_parses_comma_separated_values
+  Function Under Test : security_controls.py -> _csv_env_set
+  Requirement         : Internal logic
+  Why This Test       : Covers configured-value parsing path and trimming/lowercasing branch.
+  Purpose             : Verifies comma-separated env values are normalized and blanks removed.
+  Preconditions/Mocks : monkeypatch sets TEST_ALLOWED=' .PNG, application/PDF , , .CSV '.
+  Input               : env_name='TEST_ALLOWED', default_values=['ignored']
+  Steps               : 1. Set TEST_ALLOWED.  2. Call _csv_env_set.  3. Compare returned set.
+  Expected Result     : Returned set is {'.png', 'application/pdf', '.csv'}.
+  Branches Covered    : _csv_env_set raw populated branch
+TC03  test_validate_upload_accepts_valid_pdf
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R1, R2
+  Why This Test       : Covers the main accepted upload path; without it success behavior and result details would be unverified.
+  Purpose             : Confirms allowed extension, MIME type, and signature produce acceptance.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('report.pdf', 'application/pdf', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=True, message='Upload accepted.', details include extension '.pdf' and mime_type 'application/pdf'.
+  Branches Covered    : filename present, extensions found, dangerous chain false, extension allowed, mime allowed, signature matched, content non-empty
+TC04  test_validate_upload_rejects_blank_filename
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers early return for missing file names, a common malformed-input path.
+  Purpose             : Confirms uploads without usable filenames are rejected.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('   ', 'application/pdf', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Validate upload with blank filename.  3. Inspect result.
+  Expected Result     : ok=False and details['filename']='File name is required.'
+  Branches Covered    : filename blank early return
+TC05  test_validate_upload_rejects_missing_extension
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers missing-extension branch that would otherwise remain untested.
+  Purpose             : Confirms files without extensions are rejected.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('report', 'application/pdf', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=False and details['extension']='File extension is required.'
+  Branches Covered    : no extensions early return
+TC06  test_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R1, AC2
+  Why This Test       : Dangerous chained extensions are a key security rule and must be explicitly covered.
+  Purpose             : Confirms earlier dangerous extensions cause rejection even when the final extension is allowed.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('invoice.exe.pdf', 'application/pdf', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result details.
+  Expected Result     : ok=False and details['extension'] mentions dangerous double extension before .pdf.
+  Branches Covered    : dangerous_chain true
+TC07  test_validate_upload_rejects_unapproved_extension
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R1
+  Why This Test       : Covers unsupported-extension validation branch.
+  Purpose             : Confirms final extensions outside the allow-list are rejected.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('payload.gif', 'image/gif', b'GIF89a')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=False and details['extension']='Extension .gif is not allowed.'
+  Branches Covered    : extension not allowed
+TC08  test_validate_upload_rejects_unapproved_mime_type
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers MIME validation branch, a required server-side control.
+  Purpose             : Confirms allowed extension alone is insufficient when MIME type is not approved.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('report.pdf', 'application/x-msdownload', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=False and details['mime_type'] mentions the MIME type is not allowed.
+  Branches Covered    : mime not allowed
+TC09  test_validate_upload_rejects_signature_mismatch
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers signature mismatch branch that enforces magic-byte checking.
+  Purpose             : Confirms content bytes must match the claimed file type.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('report.pdf', 'application/pdf', b'NOTPDF')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=False and details['signature'] mentions expected signature for .pdf.
+  Branches Covered    : signature mismatch
+TC10  test_validate_upload_rejects_empty_text_file_after_signature_passes
+  Function Under Test : security_controls.py -> UploadSecurityService.validate_upload
+  Requirement         : R2
+  Why This Test       : Covers empty-content branch after signature logic for text-like files that have no magic bytes.
+  Purpose             : Confirms empty uploads are rejected even for extensions without signatures.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('notes.txt', 'text/plain', b'')
+  Steps               : 1. Create service.  2. Validate upload.  3. Inspect result.
+  Expected Result     : ok=False and details['content']='Empty files are not allowed.'
+  Branches Covered    : no signature required true branch, empty content branch
+TC11  test_assert_valid_upload_raises_for_invalid_upload
+  Function Under Test : security_controls.py -> UploadSecurityService.assert_valid_upload
+  Requirement         : R1, R2
+  Why This Test       : Covers exception-driven integration path used by callers.
+  Purpose             : Confirms invalid uploads raise SecurityValidationError.
+  Preconditions/Mocks : UploadSecurityService with default settings.
+  Input               : UploadRequest('report', 'application/pdf', b'%PDF-1.7 sample')
+  Steps               : 1. Create service.  2. Call assert_valid_upload.  3. Capture exception.
+  Expected Result     : SecurityValidationError is raised and message contains 'Upload rejected.'
+  Branches Covered    : assert_valid_upload failure branch
+TC12  test_validate_record_payload_accepts_valid_payload
+  Function Under Test : security_controls.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Covers the main valid record-creation flow.
+  Purpose             : Confirms a compliant payload is accepted with no error details.
+  Preconditions/Mocks : InputValidationService default instance.
+  Input               : {'record_name':'Quarterly Governance Review','owner_email':'owner@example.test','workflow_type':'standard','description':'Security approved input','priority':3}
+  Steps               : 1. Create service.  2. Validate payload.  3. Inspect result.
+  Expected Result     : ok=True, message='Payload accepted.', details={}
+  Branches Covered    : required fields present, safe record_name true, description branch true and safe, no script, email valid, workflow allowed, priority in range
+TC13  test_validate_record_payload_rejects_missing_required_fields
+  Function Under Test : security_controls.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Covers early return when required fields are absent or blank.
+  Purpose             : Confirms required-field failures are returned in details.
+  Preconditions/Mocks : InputValidationService default instance.
+  Input               : {'record_name':' ','owner_email':None}
+  Steps               : 1. Create service.  2. Validate payload.  3. Inspect result.
+  Expected Result     : ok=False and details contain record_name, owner_email, workflow_type required messages.
+  Branches Covered    : required field invalid branch, early return with details
+TC14  test_validate_record_payload_rejects_invalid_formats_and_ranges
+  Function Under Test : security_controls.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Covers multiple validation failures in one negative case, including script content, email, workflow, and priority rules.
+  Purpose             : Confirms invalid payloads accumulate meaningful errors.
+  Preconditions/Mocks : InputValidationService default instance.
+  Input               : {'record_name':'<script>alert(1)</script>','owner_email':'not-an-email','workflow_type':'unknown','description':'bad<script>','priority':9}
+  Steps               : 1. Create service.  2. Validate payload.  3. Inspect result details.
+  Expected Result     : ok=False and details include record_name or description unsupported characters, script, owner_email, workflow_type, and priority errors.
+  Branches Covered    : unsafe record_name, unsafe description, script detection true, email invalid, workflow invalid, priority out of range
+TC15  test_validate_record_payload_raises_value_error_for_non_numeric_priority
+  Function Under Test : security_controls.py -> InputValidationService.validate_record_payload
+  Requirement         : R4 partial-gap path in actual code
+  Why This Test       : Covers the current exception path identified in review; without it branch behavior would be hidden.
+  Purpose             : Confirms malformed priority currently raises ValueError instead of returning ValidationResult.
+  Preconditions/Mocks : InputValidationService default instance.
+  Input               : {'record_name':'Valid Name','owner_email':'owner@example.test','workflow_type':'standard','priority':'abc'}
+  Steps               : 1. Create service.  2. Call validate_record_payload.  3. Capture exception.
+  Expected Result     : ValueError is raised.
+  Branches Covered    : priority int conversion exception path
+TC16  test_assert_valid_record_payload_raises_for_invalid_payload
+  Function Under Test : security_controls.py -> InputValidationService.assert_valid_record_payload
+  Requirement         : R4
+  Why This Test       : Covers exception-driven invalid-payload path used by API handlers.
+  Purpose             : Confirms invalid payloads raise SecurityValidationError.
+  Preconditions/Mocks : InputValidationService default instance.
+  Input               : {'record_name':'Bad<script>','owner_email':'bad','workflow_type':'wrong','priority':0}
+  Steps               : 1. Create service.  2. Call assert_valid_record_payload.  3. Capture exception.
+  Expected Result     : SecurityValidationError is raised and message contains 'Payload rejected.'
+  Branches Covered    : assert_valid_record_payload failure branch
+TC17  test_rate_limiter_allows_within_limit_then_rejects_and_recovers_after_window
+  Function Under Test : security_controls.py -> RateLimiter.check_and_consume
+  Requirement         : R3
+  Why This Test       : Covers main allow, reject, bucket-pruning, and recovery behavior in the fixed window algorithm.
+  Purpose             : Confirms requests within limit pass, excess requests fail with retry details, and old entries expire.
+  Preconditions/Mocks : RateLimiter(max_requests=2, window_seconds=10).
+  Input               : client_identifier='client-a', now values 100.0, 101.0, 105.0, 111.1
+  Steps               : 1. Consume at 100.0.  2. Consume at 101.0.  3. Attempt at 105.0.  4. Attempt again at 111.1.
+  Expected Result     : First two results ok=True, third ok=False with retry_after_seconds='5', fourth ok=True after window expiry.
+  Branches Covered    : now provided branch, bucket pruning removing none and later removing expired entries, limit reached branch, success append branch
+TC18  test_build_auth_cookie_returns_hardened_cookie_string
+  Function Under Test : security_controls.py -> build_auth_cookie
+  Requirement         : R5, AC2
+  Why This Test       : Covers the required secure-cookie main flow.
+  Purpose             : Confirms the cookie contains mandated security attributes and custom Max-Age.
+  Preconditions/Mocks : None.
+  Input               : cookie_name='auth_token', cookie_value='token-value', max_age_seconds=120
+  Steps               : 1. Call build_auth_cookie.  2. Inspect returned string.
+  Expected Result     : Returned string contains 'auth_token=token-value', 'Max-Age=120', 'Path=/', 'HttpOnly', 'Secure', and 'SameSite=Lax'.
+  Branches Covered    : cookie name/value valid branch
+TC19  test_build_auth_cookie_and_redirect_raise_for_invalid_inputs
+  Function Under Test : security_controls.py -> build_auth_cookie; build_https_redirect_url
+  Requirement         : R5, R6
+  Why This Test       : Covers helper error branches for blank cookie fields and unsupported URL schemes.
+  Purpose             : Confirms invalid helper inputs raise ValueError rather than producing unsafe outputs.
+  Preconditions/Mocks : None.
+  Input               : blank cookie name, blank cookie value, blank URL, ftp URL
+  Steps               : 1. Call build_auth_cookie with blank name.  2. Call with blank value.  3. Call build_https_redirect_url with blank URL.  4. Call with ftp URL.
+  Expected Result     : Each call raises ValueError with the appropriate validation message.
+  Branches Covered    : build_auth_cookie blank name branch, blank value branch, build_https_redirect_url blank branch, invalid scheme branch
+TC20  test_redirect_headers_client_identifier_and_demo_output
+  Function Under Test : security_controls.py -> build_https_redirect_url; security_headers; derive_client_identifier; _demo
+  Requirement         : R3, R6, R7
+  Why This Test       : Covers remaining helper success branches and exercises the runnable demo entrypoint behavior without external effects.
+  Purpose             : Confirms HTTPS redirect conversion, header contents, hashed client identifier behavior, invalid IP rejection, and demo output shape.
+  Preconditions/Mocks : monkeypatch replaces module print with a collector.
+  Input               : URL 'http://example.test/app', URL 'https://example.test/app', user_id='user-123', ip='127.0.0.1', invalid ip='999.1.1.1'
+  Steps               : 1. Assert http URL converts to https.  2. Assert https URL is unchanged.  3. Read security_headers.  4. Derive identifier for valid IP and compare repeat call.  5. Call derive_client_identifier with invalid IP and capture ValueError.  6. Patch print and run _demo.
+  Expected Result     : Redirect conversion works, headers include X-Frame-Options/CSP/HSTS/nosniff/referrer policy, derived hash is stable and 64 hex chars, invalid IP raises ValueError, demo emits lines for upload, payload, rate limit, cookie, redirect, and headers.
+  Branches Covered    : build_https_redirect_url https passthrough and http conversion, security_headers return path, derive_client_identifier user id branch and invalid ip exception, _demo execution path
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_security_controls.py
+  Place In       : CODE/Code_Output_New/104091_4
+  Tests For      : CODE/Code_Output_New/104091_4/security_controls.py
+  Test Cases     : TC01 - TC20
+  Dependencies   : pytest, pytest-cov
+--- BEGIN CODE: test_security_controls.py ---
+import importlib.util
+import pathlib
+
+import pytest
+
+
+MODULE_PATH = pathlib.Path(__file__).resolve().parent / "security_controls.py"
+spec = importlib.util.spec_from_file_location("security_controls_module", MODULE_PATH)
+security_controls = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(security_controls)
+
+
+def test_csv_env_set_returns_defaults_when_env_blank(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TEST_ALLOWED", raising=False)
+    result = security_controls._csv_env_set("TEST_ALLOWED", [".PDF", ".Txt"])
+    assert result == {".pdf", ".txt"}
+
+
+def test_csv_env_set_parses_comma_separated_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_ALLOWED", " .PNG, application/PDF , , .CSV ")
+    result = security_controls._csv_env_set("TEST_ALLOWED", ["ignored"])
+    assert result == {".png", "application/pdf", ".csv"}
+
+
+def test_validate_upload_accepts_valid_pdf() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("report.pdf", "application/pdf", b"%PDF-1.7 sample")
+    result = service.validate_upload(upload)
+    assert result.ok is True
+    assert result.message == "Upload accepted."
+    assert result.details == {"extension": ".pdf", "mime_type": "application/pdf"}
+
+
+def test_validate_upload_rejects_blank_filename() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("   ", "application/pdf", b"%PDF-1.7 sample")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["filename"] == "File name is required."
+
+
+def test_validate_upload_rejects_missing_extension() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("report", "application/pdf", b"%PDF-1.7 sample")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["extension"] == "File extension is required."
+
+
+def test_validate_upload_rejects_dangerous_double_extension() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("invoice.exe.pdf", "application/pdf", b"%PDF-1.7 sample")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert "Dangerous double extension detected" in result.details["extension"]
+    assert ".pdf" in result.details["extension"]
+
+
+def test_validate_upload_rejects_unapproved_extension() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("payload.gif", "image/gif", b"GIF89a")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["extension"] == "Extension .gif is not allowed."
+
+
+def test_validate_upload_rejects_unapproved_mime_type() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("report.pdf", "application/x-msdownload", b"%PDF-1.7 sample")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["mime_type"] == "MIME type application/x-msdownload is not allowed."
+
+
+def test_validate_upload_rejects_signature_mismatch() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("report.pdf", "application/pdf", b"NOTPDF")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["signature"] == "File content does not match expected signature for .pdf."
+
+
+def test_validate_upload_rejects_empty_text_file_after_signature_passes() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("notes.txt", "text/plain", b"")
+    result = service.validate_upload(upload)
+    assert result.ok is False
+    assert result.details["content"] == "Empty files are not allowed."
+
+
+def test_assert_valid_upload_raises_for_invalid_upload() -> None:
+    service = security_controls.UploadSecurityService()
+    upload = security_controls.UploadRequest("report", "application/pdf", b"%PDF-1.7 sample")
+    with pytest.raises(security_controls.SecurityValidationError, match="Upload rejected."):
+        service.assert_valid_upload(upload)
+
+
+def test_validate_record_payload_accepts_valid_payload() -> None:
+    service = security_controls.InputValidationService()
+    payload = {
+        "record_name": "Quarterly Governance Review",
+        "owner_email": "owner@example.test",
+        "workflow_type": "standard",
+        "description": "Security approved input",
+        "priority": 3,
+    }
+    result = service.validate_record_payload(payload)
+    assert result.ok is True
+    assert result.message == "Payload accepted."
+    assert result.details == {}
+
+
+def test_validate_record_payload_rejects_missing_required_fields() -> None:
+    service = security_controls.InputValidationService()
+    payload = {"record_name": " ", "owner_email": None}
+    result = service.validate_record_payload(payload)
+    assert result.ok is False
+    assert result.details == {
+        "record_name": "record_name is required.",
+        "owner_email": "owner_email is required.",
+        "workflow_type": "workflow_type is required.",
+    }
+
+
+def test_validate_record_payload_rejects_invalid_formats_and_ranges() -> None:
+    service = security_controls.InputValidationService()
+    payload = {
+        "record_name": "<script>alert(1)</script>",
+        "owner_email": "not-an-email",
+        "workflow_type": "unknown",
+        "description": "bad<script>",
+        "priority": 9,
+    }
+    result = service.validate_record_payload(payload)
+    assert result.ok is False
+    assert "record_name" in result.details
+    assert "description" in result.details
+    assert result.details["script"] == "HTML/script content is not allowed."
+    assert result.details["owner_email"] == "owner_email must be a valid email address."
+    assert "workflow_type must be one of" in result.details["workflow_type"]
+    assert result.details["priority"] == "priority must be between 1 and 5."
+
+
+def test_validate_record_payload_raises_value_error_for_non_numeric_priority() -> None:
+    service = security_controls.InputValidationService()
+    payload = {
+        "record_name": "Valid Name",
+        "owner_email": "owner@example.test",
+        "workflow_type": "standard",
+        "priority": "abc",
+    }
+    with pytest.raises(ValueError):
+        service.validate_record_payload(payload)
+
+
+def test_assert_valid_record_payload_raises_for_invalid_payload() -> None:
+    service = security_controls.InputValidationService()
+    payload = {
+        "record_name": "Bad<script>",
+        "owner_email": "bad",
+        "workflow_type": "wrong",
+        "priority": 0,
+    }
+    with pytest.raises(security_controls.SecurityValidationError, match="Payload rejected."):
+        service.assert_valid_record_payload(payload)
+
+
+def test_rate_limiter_allows_within_limit_then_rejects_and_recovers_after_window() -> None:
+    limiter = security_controls.RateLimiter(max_requests=2, window_seconds=10)
+    first = limiter.check_and_consume("client-a", now=100.0)
+    second = limiter.check_and_consume("client-a", now=101.0)
+    third = limiter.check_and_consume("client-a", now=105.0)
+    fourth = limiter.check_and_consume("client-a", now=111.1)
+    assert first.ok is True
+    assert first.details == {"remaining": "1", "window_seconds": "10"}
+    assert second.ok is True
+    assert second.details == {"remaining": "0", "window_seconds": "10"}
+    assert third.ok is False
+    assert third.message == "Rate limit exceeded."
+    assert third.details == {"retry_after_seconds": "5", "limit": "2", "window_seconds": "10"}
+    assert fourth.ok is True
+    assert fourth.details == {"remaining": "1", "window_seconds": "10"}
+
+
+def test_build_auth_cookie_returns_hardened_cookie_string() -> None:
+    cookie = security_controls.build_auth_cookie("auth_token", "token-value", max_age_seconds=120)
+    assert cookie == "auth_token=token-value; Max-Age=120; Path=/; HttpOnly; Secure; SameSite=Lax"
+
+
+def test_build_auth_cookie_and_redirect_raise_for_invalid_inputs() -> None:
+    with pytest.raises(ValueError, match="cookie_name is required"):
+        security_controls.build_auth_cookie("   ", "value")
+    with pytest.raises(ValueError, match="cookie_value is required"):
+        security_controls.build_auth_cookie("name", "   ")
+    with pytest.raises(ValueError, match="url is required"):
+        security_controls.build_https_redirect_url("   ")
+    with pytest.raises(ValueError, match="url must start with http:// or https://"):
+        security_controls.build_https_redirect_url("ftp://example.test")
+
+
+def test_redirect_headers_client_identifier_and_demo_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert security_controls.build_https_redirect_url("http://example.test/app") == "https://example.test/app"
+    assert security_controls.build_https_redirect_url("https://example.test/app") == "https://example.test/app"
+    headers = security_controls.security_headers()
+    assert headers == {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'; upgrade-insecure-requests",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+    }
+    identifier_one = security_controls.derive_client_identifier("user-123", "127.0.0.1")
+    identifier_two = security_controls.derive_client_identifier("user-123", "127.0.0.1")
+    assert identifier_one == identifier_two
+    assert len(identifier_one) == 64
+    assert all(character in "0123456789abcdef" for character in identifier_one)
+    with pytest.raises(ValueError):
+        security_controls.derive_client_identifier(None, "999.1.1.1")
+    printed: list[tuple[object, ...]] = []
+    monkeypatch.setattr(security_controls, "print", lambda *args: printed.append(args))
+    security_controls._demo()
+    combined_output = "\n".join(" ".join(map(str, args)) for args in printed)
+    assert "Upload validation - valid:" in combined_output
+    assert "Upload validation - invalid double extension:" in combined_output
+    assert "Payload validation - valid:" in combined_output
+    assert "Payload validation - invalid:" in combined_output
+    assert "Rate limit #1:" in combined_output
+    assert "Rate limit #2:" in combined_output
+    assert "Rate limit #3:" in combined_output
+    assert "Secure cookie:" in combined_output
+    assert "HTTPS redirect:" in combined_output
+    assert "Security headers:" in combined_output
+--- END CODE: test_security_controls.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091_4/security_controls.py
+    _csv_env_set                         -> TC01, TC02
+      branch: raw blank = true          -> TC01
+      branch: raw blank = false         -> TC02
+    UploadSecurityService.validate_upload -> TC03, TC04, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: normalized_name blank = true      -> TC04
+      branch: normalized_name blank = false     -> TC03, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: parts missing = true              -> TC05
+      branch: parts missing = false             -> TC03, TC06, TC07, TC08, TC09, TC10
+      branch: dangerous_chain present = true    -> TC06
+      branch: dangerous_chain present = false   -> TC03, TC07, TC08, TC09, TC10
+      branch: extension allowed = true          -> TC03, TC08, TC09, TC10
+      branch: extension allowed = false         -> TC07
+      branch: mime allowed = true               -> TC03, TC09, TC10
+      branch: mime allowed = false              -> TC08
+      branch: signature matches = true          -> TC03, TC10
+      branch: signature matches = false         -> TC09
+      branch: content empty = true              -> TC10
+      branch: content empty = false             -> TC03
+    UploadSecurityService.assert_valid_upload -> TC11
+      branch: result.ok = false          -> TC11
+      branch: result.ok = true           -> NOT COVERED
+    UploadSecurityService._split_extensions -> TC03, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: has extension = true       -> TC03, TC06, TC07, TC08, TC09, TC10
+      branch: has extension = false      -> TC05
+    UploadSecurityService._matches_signature -> TC03, TC09, TC10
+      branch: signatures present = true  -> TC03, TC09
+      branch: signatures present = false -> TC10
+      branch: content startswith any signature = true  -> TC03
+      branch: content startswith any signature = false -> TC09
+    InputValidationService.validate_record_payload -> TC12, TC13, TC14, TC15
+      branch: required field invalid = true      -> TC13
+      branch: required field invalid = false     -> TC12, TC14, TC15
+      branch: details after required check = true -> TC13
+      branch: details after required check = false -> TC12, TC14, TC15
+      branch: record_name safe = true            -> TC12, TC15
+      branch: record_name safe = false           -> TC14
+      branch: description present = true         -> TC12, TC14
+      branch: description present = false        -> TC15
+      branch: description safe = true            -> TC12
+      branch: description safe = false           -> TC14
+      branch: script detected = true             -> TC14
+      branch: script detected = false            -> TC12, TC15
+      branch: email valid = true                 -> TC12, TC15
+      branch: email valid = false                -> TC14
+      branch: workflow allowed = true            -> TC12, TC15
+      branch: workflow allowed = false           -> TC14
+      branch: priority in range = true           -> TC12
+      branch: priority in range = false          -> TC14
+      branch: priority conversion raises ValueError -> TC15
+    InputValidationService.assert_valid_record_payload -> TC16
+      branch: result.ok = false          -> TC16
+      branch: result.ok = true           -> NOT COVERED
+    RateLimiter.check_and_consume        -> TC17
+      branch: now provided = true        -> TC17
+      branch: now provided = false       -> NOT COVERED
+      branch: expired entries removed = false -> TC17 first three calls
+      branch: expired entries removed = true  -> TC17 fourth call
+      branch: len(bucket) >= max_requests = true  -> TC17 third call
+      branch: len(bucket) >= max_requests = false -> TC17 first, second, fourth calls
+    build_auth_cookie                    -> TC18, TC19
+      branch: cookie_name blank = true   -> TC19
+      branch: cookie_name blank = false  -> TC18, TC19
+      branch: cookie_value blank = true  -> TC19
+      branch: cookie_value blank = false -> TC18
+    build_https_redirect_url             -> TC19, TC20
+      branch: candidate blank = true     -> TC19
+      branch: candidate blank = false    -> TC20
+      branch: startswith https:// = true -> TC20
+      branch: startswith https:// = false -> TC19, TC20
+      branch: startswith http:// = true  -> TC20
+      branch: startswith http:// = false -> TC19
+    security_headers                     -> TC20
+    derive_client_identifier             -> TC20
+      branch: valid IP = true            -> TC20
+      branch: valid IP = false           -> TC20
+      branch: user_id present = true     -> TC20
+      branch: user_id present = false    -> NOT COVERED
+    _demo                                -> TC20
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 92%  (ESTIMATE)
+  Branch Coverage: 92% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  security_controls.py:UploadSecurityService.assert_valid_upload success branch - no explicit positive assert_valid_upload test
+  security_controls.py:InputValidationService.assert_valid_record_payload success branch - no explicit positive assert_valid_record_payload test
+  security_controls.py:RateLimiter.check_and_consume now=None branch - not directly invoked
+  security_controls.py:derive_client_identifier anonymous user branch - not directly invoked with user_id=None and valid IP
+3.4 How To Run And Measure
+  1. pip install pytest pytest-cov
+  2. place the test files as shown in Section 2
+  3. cd CODE/Code_Output_New/104091_4 && pytest --cov=. --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
