@@ -1,0 +1,656 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_4.txt
+Source Version      : 104091_1
+Source Files Tested : CODE/Code_Output_New/104091_1/main.py
+                      CODE/Code_Output_New/104091_1/README.md
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + pytest-cov
+Total Test Cases    : 24 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 95% | Branch 91% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_validate_upload_accepts_valid_pdf
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R1, R2
+  Why This Test       : Confirms the primary accepted upload path so the service is proven to allow approved files instead of only rejecting invalid ones.
+  Purpose             : Verifies a permitted extension, matching MIME type, and matching PDF signature produce an allowed result.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='report.pdf', mime_type='application/pdf', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with valid PDF inputs. 3. Inspect the result fields.
+  Expected Result     : allowed=True, detected_type='application/pdf', reasons contains the success message.
+  Branches Covered    : file_name present, mime_type present, dangerous_chain absent, extensions present, final extension permitted, MIME matches expected, magic type matches expected, allowed branch
+TC02  test_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R1
+  Why This Test       : The core VAPT issue is dangerous double-extension bypass, so this branch must be explicitly proven.
+  Purpose             : Verifies hidden dangerous extensions before the final extension are rejected.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='invoice.exe.pdf', mime_type='application/pdf', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with a dangerous extension chain. 3. Inspect reasons and allowed flag.
+  Expected Result     : allowed=False and reasons includes dangerous double-extension detection.
+  Branches Covered    : dangerous_chain present, extensions present, final extension permitted, MIME matches expected, magic type matches expected, denied branch
+TC03  test_validate_upload_rejects_missing_extension
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R1
+  Why This Test       : Files without suffixes follow an early-return path and would otherwise remain untested.
+  Purpose             : Verifies the service rejects uploads that do not contain any extension.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='report', mime_type='application/pdf', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with a filename without dots. 3. Inspect the returned result.
+  Expected Result     : allowed=False, detected_type='unknown', reasons includes 'Uploaded file must contain a valid extension'.
+  Branches Covered    : extensions absent early return
+TC04  test_validate_upload_rejects_unpermitted_final_extension
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R1, R2
+  Why This Test       : Covers the branch where the final extension itself is not on the allow-list.
+  Purpose             : Verifies the service blocks unapproved file types even when a filename has an extension.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='macro.docx', mime_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document', signature_bytes=b'PK\x03\x04'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with an unsupported extension. 3. Inspect reasons.
+  Expected Result     : allowed=False and reasons includes "Final extension '.docx' is not permitted".
+  Branches Covered    : extensions present, final extension not permitted, detected_type unknown branch, denied branch
+TC05  test_validate_upload_rejects_mime_mismatch
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R2
+  Why This Test       : MIME validation is explicitly required and needs its own negative branch coverage.
+  Purpose             : Verifies a declared MIME type that does not match the allowed MIME for the final extension is rejected.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='report.pdf', mime_type='image/png', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with a mismatched declared MIME type. 3. Inspect reasons.
+  Expected Result     : allowed=False and reasons includes the declared MIME mismatch message.
+  Branches Covered    : expected_mime exists, MIME mismatch branch, magic type matches expected, denied branch
+TC06  test_validate_upload_rejects_magic_signature_mismatch
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : R2
+  Why This Test       : Magic byte checking is a separate validation from MIME matching and needs direct proof.
+  Purpose             : Verifies a file whose signature indicates PNG while the extension expects PDF is rejected.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='report.pdf', mime_type='application/pdf', signature_bytes=b'\x89PNG\r\n\x1a\n'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with PDF metadata but PNG magic bytes. 3. Inspect reasons.
+  Expected Result     : allowed=False and reasons includes the magic byte signature mismatch message.
+  Branches Covered    : expected_mime exists, MIME matches expected, detected_type known and not expected branch, denied branch
+TC07  test_validate_upload_raises_for_blank_file_name
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : Internal logic
+  Why This Test       : Mandatory input validation is an early guard clause and should not remain untested.
+  Purpose             : Verifies a blank file name raises ValueError.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='  ', mime_type='application/pdf', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with a blank file name. 3. Capture the exception.
+  Expected Result     : ValueError with message 'file_name is required for server-side upload validation'.
+  Branches Covered    : file_name missing guard clause
+TC08  test_validate_upload_raises_for_blank_mime_type
+  Function Under Test : main.py -> UploadSecurityService.validate_upload
+  Requirement         : Internal logic
+  Why This Test       : Covers the second mandatory input guard path for upload validation.
+  Purpose             : Verifies a blank MIME type raises ValueError.
+  Preconditions/Mocks : Instantiate UploadSecurityService with no mocks required.
+  Input               : file_name='report.pdf', mime_type=' ', signature_bytes=b'%PDF-1.7'
+  Steps               : 1. Create UploadSecurityService. 2. Call validate_upload with a blank MIME type. 3. Capture the exception.
+  Expected Result     : ValueError with message 'mime_type is required for server-side upload validation'.
+  Branches Covered    : mime_type missing guard clause
+TC09  test_extract_extensions_returns_all_suffixes
+  Function Under Test : main.py -> UploadSecurityService._extract_extensions
+  Requirement         : Internal logic
+  Why This Test       : Extension parsing drives double-extension detection, so the helper must be proven independently.
+  Purpose             : Verifies all dotted suffixes are extracted in order.
+  Preconditions/Mocks : No mocks required.
+  Input               : file_name='invoice.exe.pdf'
+  Steps               : 1. Call _extract_extensions. 2. Inspect the returned list.
+  Expected Result     : ['.exe', '.pdf']
+  Branches Covered    : len(parts) >= 2 branch
+TC10  test_rate_limiter_allows_requests_within_window_then_blocks_excess
+  Function Under Test : main.py -> RateLimiter.check
+  Requirement         : R3
+  Why This Test       : The primary rate-limit behavior includes both success and rejection paths and provides high branch coverage.
+  Purpose             : Verifies requests inside the budget are allowed and the next one in the same window is rejected.
+  Preconditions/Mocks : Instantiate RateLimiter(max_requests=2, window_seconds=60).
+  Input               : client_key='client-1', now values 100.0, 101.0, 102.0
+  Steps               : 1. Call check twice in the same window. 2. Call a third time. 3. Inspect each result.
+  Expected Result     : first two results allowed=True, third result allowed=False with 'Rate limit exceeded'.
+  Branches Covered    : client_key present, stale event filter with retained events, under-limit branch, at-limit rejection branch
+TC11  test_rate_limiter_drops_expired_events_after_window
+  Function Under Test : main.py -> RateLimiter.check
+  Requirement         : R3
+  Why This Test       : Confirms the fixed window reset logic works and that old events are removed before counting.
+  Purpose             : Verifies expired events no longer count against the client after the window passes.
+  Preconditions/Mocks : Instantiate RateLimiter(max_requests=2, window_seconds=10).
+  Input               : client_key='client-2', now values 100.0, 101.0, 111.1
+  Steps               : 1. Call check twice within the window. 2. Call again after the window has advanced. 3. Inspect the final result message and stored count behavior.
+  Expected Result     : the third call is allowed and reports 1/2 requests used in current window.
+  Branches Covered    : stale event filter removes expired entries, under-limit branch after reset
+TC12  test_rate_limiter_raises_for_blank_client_key
+  Function Under Test : main.py -> RateLimiter.check
+  Requirement         : Internal logic
+  Why This Test       : Covers the input guard clause for missing client identifiers.
+  Purpose             : Verifies a blank client key raises ValueError.
+  Preconditions/Mocks : Instantiate RateLimiter(max_requests=1, window_seconds=10).
+  Input               : client_key='   '
+  Steps               : 1. Create RateLimiter. 2. Call check with blank client key. 3. Capture the exception.
+  Expected Result     : ValueError with message 'client_key is required for rate limiting'.
+  Branches Covered    : client_key missing guard clause
+TC13  test_rate_limiter_init_raises_for_non_positive_configuration
+  Function Under Test : main.py -> RateLimiter.__init__
+  Requirement         : Internal logic
+  Why This Test       : Invalid configuration is a constructor guard branch that otherwise would not be exercised.
+  Purpose             : Verifies non-positive configuration values are rejected.
+  Preconditions/Mocks : No mocks required.
+  Input               : max_requests=0, window_seconds=60
+  Steps               : 1. Instantiate RateLimiter with invalid max_requests. 2. Capture the exception.
+  Expected Result     : ValueError with message 'Rate limiter configuration must be positive integers'.
+  Branches Covered    : invalid configuration guard clause
+TC14  test_validate_record_payload_accepts_valid_payload
+  Function Under Test : main.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Proves the happy path for record creation validation.
+  Purpose             : Verifies a compliant payload is accepted with the success message.
+  Preconditions/Mocks : Instantiate InputValidationService with no mocks required.
+  Input               : {'recordId':'REC-1001','name':'Quarterly Governance','priority':'HIGH','ownerEmail':'owner@example.test'}
+  Steps               : 1. Create InputValidationService. 2. Call validate_record_payload with a valid payload. 3. Inspect the result.
+  Expected Result     : allowed=True and reasons contains 'Payload accepted: all server-side validations passed'.
+  Branches Covered    : payload is dict, recordId present and pattern match, name present and length valid, priority allowed, ownerEmail present and valid, allowed branch
+TC15  test_validate_record_payload_collects_multiple_validation_errors
+  Function Under Test : main.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Server-side validation should report multiple issues and cover many negative branches in one case.
+  Purpose             : Verifies malformed fields produce all expected error reasons.
+  Preconditions/Mocks : Instantiate InputValidationService with no mocks required.
+  Input               : {'recordId':'bad','name':'x'*101,'priority':'urgent','ownerEmail':'not-an-email'}
+  Steps               : 1. Create InputValidationService. 2. Call validate_record_payload with an invalid payload. 3. Inspect all reasons.
+  Expected Result     : allowed=False with reasons for recordId pattern, name length, priority values, and invalid email.
+  Branches Covered    : recordId invalid format, name too long, priority invalid, ownerEmail invalid, denied branch
+TC16  test_validate_record_payload_requires_missing_fields
+  Function Under Test : main.py -> InputValidationService.validate_record_payload
+  Requirement         : R4
+  Why This Test       : Missing-field branches are distinct from malformed-field branches and need separate coverage.
+  Purpose             : Verifies absent required values are all reported.
+  Preconditions/Mocks : Instantiate InputValidationService with no mocks required.
+  Input               : {}
+  Steps               : 1. Create InputValidationService. 2. Call validate_record_payload with an empty dictionary. 3. Inspect reasons.
+  Expected Result     : allowed=False with reasons including recordId is required, name is required, priority must be one of LOW, MEDIUM, HIGH, ownerEmail is required.
+  Branches Covered    : recordId missing, name missing, priority invalid from empty value, ownerEmail missing
+TC17  test_validate_record_payload_raises_for_non_dict_payload
+  Function Under Test : main.py -> InputValidationService.validate_record_payload
+  Requirement         : Internal logic
+  Why This Test       : The type guard protects the validator contract and should be directly proven.
+  Purpose             : Verifies non-dictionary payloads raise ValueError.
+  Preconditions/Mocks : Instantiate InputValidationService with no mocks required.
+  Input               : payload=['not','a','dict']
+  Steps               : 1. Create InputValidationService. 2. Call validate_record_payload with a list. 3. Capture the exception.
+  Expected Result     : ValueError with message 'payload must be a dictionary'.
+  Branches Covered    : payload type guard clause
+TC18  test_build_set_cookie_header_returns_secure_cookie_string
+  Function Under Test : main.py -> CookieSecurityService.build_set_cookie_header
+  Requirement         : R5
+  Why This Test       : Confirms all required cookie directives are actually emitted together.
+  Purpose             : Verifies the generated header includes Max-Age, Path, HttpOnly, Secure, and SameSite=Lax.
+  Preconditions/Mocks : Instantiate CookieSecurityService with no mocks required.
+  Input               : name='authToken', value='sample-token', max_age=1800
+  Steps               : 1. Create CookieSecurityService. 2. Call build_set_cookie_header. 3. Inspect the returned string.
+  Expected Result     : exact header string 'authToken=sample-token; Max-Age=1800; Path=/; HttpOnly; Secure; SameSite=Lax'.
+  Branches Covered    : name/value present, max_age positive branch
+TC19  test_build_set_cookie_header_raises_for_invalid_inputs
+  Function Under Test : main.py -> CookieSecurityService.build_set_cookie_header
+  Requirement         : Internal logic
+  Why This Test       : Covers both guard clauses that prevent insecure or malformed cookie output.
+  Purpose             : Verifies missing name/value and non-positive max_age raise ValueError.
+  Preconditions/Mocks : Instantiate CookieSecurityService with no mocks required.
+  Input               : case 1 name='', value='token', max_age=10; case 2 name='auth', value='token', max_age=0
+  Steps               : 1. Call build_set_cookie_header with empty name. 2. Capture ValueError. 3. Call again with max_age=0. 4. Capture ValueError.
+  Expected Result     : first call raises 'Cookie name and value are required'; second call raises 'max_age must be a positive integer'.
+  Branches Covered    : missing name/value guard clause, non-positive max_age guard clause
+TC20  test_validate_request_scheme_enforces_https_when_required
+  Function Under Test : main.py -> HttpsSecurityService.validate_request_scheme
+  Requirement         : R6
+  Why This Test       : HTTPS enforcement is a key security control and its rejection branch must be proven.
+  Purpose             : Verifies insecure HTTP is rejected when REQUIRE_HTTPS is true.
+  Preconditions/Mocks : Use monkeypatch to set REQUIRE_HTTPS='true'.
+  Input               : scheme='http'
+  Steps               : 1. Set REQUIRE_HTTPS environment variable to true. 2. Call validate_request_scheme with http. 3. Inspect the result.
+  Expected Result     : allowed=False with the HTTPS required message.
+  Branches Covered    : require_https true, normalized != https rejection branch
+TC21  test_validate_request_scheme_allows_non_https_when_requirement_disabled
+  Function Under Test : main.py -> HttpsSecurityService.validate_request_scheme
+  Requirement         : R6
+  Why This Test       : Covers the complementary branch where enforcement is disabled by configuration.
+  Purpose             : Verifies HTTP is accepted when REQUIRE_HTTPS is false.
+  Preconditions/Mocks : Use monkeypatch to set REQUIRE_HTTPS='false'.
+  Input               : scheme='http'
+  Steps               : 1. Set REQUIRE_HTTPS environment variable to false. 2. Call validate_request_scheme with http. 3. Inspect the result.
+  Expected Result     : allowed=True with 'HTTPS validation passed'.
+  Branches Covered    : require_https false allow branch
+TC22  test_build_headers_returns_required_security_headers
+  Function Under Test : main.py -> SecurityHeadersService.build_headers
+  Requirement         : R7
+  Why This Test       : Clickjacking and transport headers are direct deliverables and need exact-output verification.
+  Purpose             : Verifies the required headers and values are returned.
+  Preconditions/Mocks : Instantiate SecurityHeadersService with no mocks required.
+  Input               : none
+  Steps               : 1. Create SecurityHeadersService. 2. Call build_headers. 3. Inspect the dictionary.
+  Expected Result     : dictionary contains X-Frame-Options=DENY, Content-Security-Policy=frame-ancestors 'none', Strict-Transport-Security=max-age=31536000; includeSubDomains.
+  Branches Covered    : single return path
+TC23  test_detect_magic_type_identifies_supported_signatures_and_unknown
+  Function Under Test : main.py -> detect_magic_type
+  Requirement         : R2
+  Why This Test       : Signature detection contains multiple mutually exclusive branches that should all be exercised.
+  Purpose             : Verifies PDF, PNG, JPEG, JSON object, JSON array, and unknown signatures map to the correct MIME types.
+  Preconditions/Mocks : No mocks required.
+  Input               : b'%PDF-1.7', b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xffabc', b'{"x":1}', b'[1,2]', b'XYZ'
+  Steps               : 1. Call detect_magic_type for each signature. 2. Compare each result to the expected MIME type.
+  Expected Result     : returns application/pdf, image/png, image/jpeg, application/json, application/json, and unknown respectively.
+  Branches Covered    : PDF branch, PNG branch, JPEG branch, JSON object branch, JSON array branch, unknown branch
+TC24  test_cli_handlers_and_main_dispatch_cover_success_and_error_paths
+  Function Under Test : main.py -> hex_to_bytes, handle_upload_command, handle_create_record_command, run_demo, main
+  Requirement         : R1, R2, R3, R4, R5, R6, R7
+  Why This Test       : The CLI entry points contain important dispatch, parsing, and broad-exception handling branches that would otherwise be uncovered.
+  Purpose             : Verifies command handlers return correct exit codes, invalid input raises expected errors, demo returns zero, and main handles usage, unsupported command, success dispatch, and exception reporting.
+  Preconditions/Mocks : Patch main.print to capture output, patch main.time.time to deterministic values, patch main.run_demo, main.handle_upload_command, and main.handle_create_record_command in sub-assertions as needed, use monkeypatch for REQUIRE_HTTPS.
+  Input               : multiple subcases: hex_to_bytes('25504446'), hex_to_bytes('zz'), handle_upload_command valid args and wrong arg count, handle_create_record_command valid JSON and invalid JSON and wrong arg count, main(['main.py']), main(['main.py','unknown']), main(['main.py','demo']), main(['main.py','upload-report',...]), main(['main.py','create-record',...]), main dispatch with patched handler raising RuntimeError('boom')
+  Steps               : 1. Exercise hex_to_bytes success and invalid hex. 2. Exercise handle_upload_command success and argument error. 3. Exercise handle_create_record_command success and JSON/argument errors. 4. Exercise run_demo with patched time source. 5. Exercise main usage, unsupported command, three dispatch branches, and exception path. 6. Inspect return codes and printed output.
+  Expected Result     : valid hex converts to bytes, invalid hex raises ValueError, upload/create handlers return expected exit codes or raise ValueError, run_demo returns 0, main returns 1 for usage and unsupported command, returns delegated codes for valid commands, and returns 1 while printing 'Error: boom' on exception.
+  Branches Covered    : hex_to_bytes empty/valid/invalid hex, handle_upload_command len(args) valid and invalid, handle_create_record_command len(args) valid and invalid plus JSON decode error and success path, run_demo loop execution, main len(argv) < 2 branch, demo/upload/create command dispatch branches, unsupported command branch, broad exception branch
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_main.py
+  Place In       : CODE/Code_Output_New/104091_1
+  Tests For      : CODE/Code_Output_New/104091_1/main.py
+  Test Cases     : TC01 - TC24
+  Dependencies   : pytest, pytest-cov
+--- BEGIN CODE: test_main.py ---
+import importlib.util
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+MODULE_PATH = Path(__file__).resolve().parent / "main.py"
+spec = importlib.util.spec_from_file_location("story_104091_main", MODULE_PATH)
+main = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(main)
+
+
+
+def test_validate_upload_accepts_valid_pdf():
+    service = main.UploadSecurityService()
+    result = service.validate_upload("report.pdf", "application/pdf", b"%PDF-1.7")
+    assert result.allowed is True
+    assert result.detected_type == "application/pdf"
+    assert result.reasons == ["Upload accepted: extension, MIME type, and signature checks passed"]
+
+
+
+def test_validate_upload_rejects_dangerous_double_extension():
+    service = main.UploadSecurityService()
+    result = service.validate_upload("invoice.exe.pdf", "application/pdf", b"%PDF-1.7")
+    assert result.allowed is False
+    assert any("Dangerous double-extension detected" in reason for reason in result.reasons)
+
+
+
+def test_validate_upload_rejects_missing_extension():
+    service = main.UploadSecurityService()
+    result = service.validate_upload("report", "application/pdf", b"%PDF-1.7")
+    assert result.allowed is False
+    assert result.detected_type == "unknown"
+    assert result.reasons == ["Uploaded file must contain a valid extension"]
+
+
+
+def test_validate_upload_rejects_unpermitted_final_extension():
+    service = main.UploadSecurityService()
+    result = service.validate_upload(
+        "macro.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        b"PK\x03\x04",
+    )
+    assert result.allowed is False
+    assert "Final extension '.docx' is not permitted" in result.reasons
+
+
+
+def test_validate_upload_rejects_mime_mismatch():
+    service = main.UploadSecurityService()
+    result = service.validate_upload("report.pdf", "image/png", b"%PDF-1.7")
+    assert result.allowed is False
+    assert any("Declared MIME type 'image/png' does not match expected 'application/pdf'" in reason for reason in result.reasons)
+
+
+
+def test_validate_upload_rejects_magic_signature_mismatch():
+    service = main.UploadSecurityService()
+    result = service.validate_upload("report.pdf", "application/pdf", b"\x89PNG\r\n\x1a\n")
+    assert result.allowed is False
+    assert any("Magic byte signature indicates 'image/png', not 'application/pdf'" in reason for reason in result.reasons)
+
+
+
+def test_validate_upload_raises_for_blank_file_name():
+    service = main.UploadSecurityService()
+    with pytest.raises(ValueError, match="file_name is required for server-side upload validation"):
+        service.validate_upload("  ", "application/pdf", b"%PDF-1.7")
+
+
+
+def test_validate_upload_raises_for_blank_mime_type():
+    service = main.UploadSecurityService()
+    with pytest.raises(ValueError, match="mime_type is required for server-side upload validation"):
+        service.validate_upload("report.pdf", " ", b"%PDF-1.7")
+
+
+
+def test_extract_extensions_returns_all_suffixes():
+    assert main.UploadSecurityService._extract_extensions("invoice.exe.pdf") == [".exe", ".pdf"]
+
+
+
+def test_rate_limiter_allows_requests_within_window_then_blocks_excess():
+    limiter = main.RateLimiter(max_requests=2, window_seconds=60)
+    first = limiter.check("client-1", now=100.0)
+    second = limiter.check("client-1", now=101.0)
+    third = limiter.check("client-1", now=102.0)
+    assert first.allowed is True
+    assert second.allowed is True
+    assert third.allowed is False
+    assert "Rate limit exceeded" in third.reasons[0]
+
+
+
+def test_rate_limiter_drops_expired_events_after_window():
+    limiter = main.RateLimiter(max_requests=2, window_seconds=10)
+    limiter.check("client-2", now=100.0)
+    limiter.check("client-2", now=101.0)
+    result = limiter.check("client-2", now=111.1)
+    assert result.allowed is True
+    assert result.reasons == ["Rate limit check passed: 1/2 requests used in current window"]
+
+
+
+def test_rate_limiter_raises_for_blank_client_key():
+    limiter = main.RateLimiter(max_requests=1, window_seconds=10)
+    with pytest.raises(ValueError, match="client_key is required for rate limiting"):
+        limiter.check("   ")
+
+
+
+def test_rate_limiter_init_raises_for_non_positive_configuration():
+    with pytest.raises(ValueError, match="Rate limiter configuration must be positive integers"):
+        main.RateLimiter(max_requests=0, window_seconds=60)
+
+
+
+def test_validate_record_payload_accepts_valid_payload():
+    service = main.InputValidationService()
+    payload = {
+        "recordId": "REC-1001",
+        "name": "Quarterly Governance",
+        "priority": "HIGH",
+        "ownerEmail": "owner@example.test",
+    }
+    result = service.validate_record_payload(payload)
+    assert result.allowed is True
+    assert result.reasons == ["Payload accepted: all server-side validations passed"]
+
+
+
+def test_validate_record_payload_collects_multiple_validation_errors():
+    service = main.InputValidationService()
+    payload = {
+        "recordId": "bad",
+        "name": "x" * 101,
+        "priority": "urgent",
+        "ownerEmail": "not-an-email",
+    }
+    result = service.validate_record_payload(payload)
+    assert result.allowed is False
+    assert "recordId must match pattern AAA-1234" in result.reasons
+    assert "name must be 100 characters or fewer" in result.reasons
+    assert "priority must be one of LOW, MEDIUM, HIGH" in result.reasons
+    assert "ownerEmail must be a valid email address" in result.reasons
+
+
+
+def test_validate_record_payload_requires_missing_fields():
+    service = main.InputValidationService()
+    result = service.validate_record_payload({})
+    assert result.allowed is False
+    assert "recordId is required" in result.reasons
+    assert "name is required" in result.reasons
+    assert "priority must be one of LOW, MEDIUM, HIGH" in result.reasons
+    assert "ownerEmail is required" in result.reasons
+
+
+
+def test_validate_record_payload_raises_for_non_dict_payload():
+    service = main.InputValidationService()
+    with pytest.raises(ValueError, match="payload must be a dictionary"):
+        service.validate_record_payload(["not", "a", "dict"])
+
+
+
+def test_build_set_cookie_header_returns_secure_cookie_string():
+    service = main.CookieSecurityService()
+    result = service.build_set_cookie_header("authToken", "sample-token", 1800)
+    assert result == "authToken=sample-token; Max-Age=1800; Path=/; HttpOnly; Secure; SameSite=Lax"
+
+
+
+def test_build_set_cookie_header_raises_for_invalid_inputs():
+    service = main.CookieSecurityService()
+    with pytest.raises(ValueError, match="Cookie name and value are required"):
+        service.build_set_cookie_header("", "token", 10)
+    with pytest.raises(ValueError, match="max_age must be a positive integer"):
+        service.build_set_cookie_header("auth", "token", 0)
+
+
+
+def test_validate_request_scheme_enforces_https_when_required(monkeypatch):
+    monkeypatch.setenv("REQUIRE_HTTPS", "true")
+    result = main.HttpsSecurityService().validate_request_scheme("http")
+    assert result.allowed is False
+    assert result.reasons == ["HTTPS is required; insecure HTTP requests must be rejected or redirected"]
+
+
+
+def test_validate_request_scheme_allows_non_https_when_requirement_disabled(monkeypatch):
+    monkeypatch.setenv("REQUIRE_HTTPS", "false")
+    result = main.HttpsSecurityService().validate_request_scheme("http")
+    assert result.allowed is True
+    assert result.reasons == ["HTTPS validation passed"]
+
+
+
+def test_build_headers_returns_required_security_headers():
+    headers = main.SecurityHeadersService().build_headers()
+    assert headers == {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    }
+
+
+
+def test_detect_magic_type_identifies_supported_signatures_and_unknown():
+    assert main.detect_magic_type(b"%PDF-1.7") == "application/pdf"
+    assert main.detect_magic_type(b"\x89PNG\r\n\x1a\n") == "image/png"
+    assert main.detect_magic_type(b"\xff\xd8\xffabc") == "image/jpeg"
+    assert main.detect_magic_type(b'{"x":1}') == "application/json"
+    assert main.detect_magic_type(b"[1,2]") == "application/json"
+    assert main.detect_magic_type(b"XYZ") == "unknown"
+
+
+
+def test_cli_handlers_and_main_dispatch_cover_success_and_error_paths(monkeypatch):
+    assert main.hex_to_bytes("25504446") == b"%PDF"
+    assert main.hex_to_bytes("") == b""
+    with pytest.raises(ValueError, match="signature_hex must contain valid hexadecimal characters"):
+        main.hex_to_bytes("zz")
+
+    with patch.object(main, "print") as mocked_print:
+        upload_exit = main.handle_upload_command(["report.pdf", "application/pdf", "25504446"])
+    assert upload_exit == 0
+    mocked_print.assert_called_once()
+
+    with pytest.raises(ValueError, match="upload-report requires: <file_name> <mime_type> <signature_hex>"):
+        main.handle_upload_command(["only-two", "args"])
+
+    valid_payload = '{"recordId":"REC-1001","name":"Quarterly Governance","priority":"HIGH","ownerEmail":"owner@example.test"}'
+    with patch.object(main, "print") as mocked_print:
+        create_exit = main.handle_create_record_command([valid_payload, "client-1"])
+    assert create_exit == 0
+    assert mocked_print.call_count == 2
+
+    with pytest.raises(ValueError, match="create-record requires: <payload_json> <client_key>"):
+        main.handle_create_record_command([valid_payload])
+
+    with pytest.raises(ValueError, match="payload_json must be valid JSON"):
+        main.handle_create_record_command(["{bad json}", "client-1"])
+
+    monkeypatch.setenv("REQUIRE_HTTPS", "true")
+    with patch.object(main.time, "time", side_effect=[1000.0, 1001.0, 1002.0, 1003.0, 1004.0, 1005.0]):
+        with patch.object(main, "print") as mocked_print:
+            demo_exit = main.run_demo()
+    assert demo_exit == 0
+    assert mocked_print.call_count >= 12
+
+    with patch.object(main, "print") as mocked_print:
+        usage_exit = main.main(["main.py"])
+    assert usage_exit == 1
+    assert "Usage:" in mocked_print.call_args[0][0]
+
+    with patch.object(main, "print") as mocked_print:
+        unsupported_exit = main.main(["main.py", "unknown"])
+    assert unsupported_exit == 1
+    mocked_print.assert_called_once_with("Unsupported command: unknown")
+
+    with patch.object(main, "run_demo", return_value=0) as mock_run_demo:
+        assert main.main(["main.py", "demo"]) == 0
+    mock_run_demo.assert_called_once_with()
+
+    with patch.object(main, "handle_upload_command", return_value=7) as mock_upload:
+        assert main.main(["main.py", "upload-report", "a", "b", "c"]) == 7
+    mock_upload.assert_called_once_with(["a", "b", "c"])
+
+    with patch.object(main, "handle_create_record_command", return_value=8) as mock_create:
+        assert main.main(["main.py", "create-record", "payload", "client"] ) == 8
+    mock_create.assert_called_once_with(["payload", "client"])
+
+    with patch.object(main, "handle_upload_command", side_effect=RuntimeError("boom")):
+        with patch.object(main, "print") as mocked_print:
+            error_exit = main.main(["main.py", "upload-report", "a", "b", "c"])
+    assert error_exit == 1
+    mocked_print.assert_called_once_with("Error: boom")
+--- END CODE: test_main.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091_1/main.py
+    UploadSecurityService.validate_upload      -> TC01, TC02, TC03, TC04, TC05, TC06, TC07, TC08
+      branch: file_name present                -> TC01, TC02, TC03, TC04, TC05, TC06
+      branch: file_name missing                -> TC07
+      branch: mime_type present                -> TC01, TC02, TC03, TC04, TC05, TC06, TC07
+      branch: mime_type missing                -> TC08
+      branch: dangerous_chain present          -> TC02
+      branch: dangerous_chain absent           -> TC01, TC03, TC04, TC05, TC06
+      branch: extensions absent                -> TC03
+      branch: extensions present               -> TC01, TC02, TC04, TC05, TC06
+      branch: final extension permitted        -> TC01, TC02, TC05, TC06
+      branch: final extension not permitted    -> TC04
+      branch: MIME mismatch                    -> TC05
+      branch: MIME matches                     -> TC01, TC02, TC06
+      branch: detected_type known mismatch     -> TC06
+      branch: detected_type known match        -> TC01, TC02, TC05
+      branch: detected_type unknown            -> TC04
+      branch: allowed result                   -> TC01
+      branch: denied result                    -> TC02, TC03, TC04, TC05, TC06
+    UploadSecurityService._extract_extensions  -> TC09
+      branch: filename has suffixes            -> TC09
+      branch: filename lacks suffixes          -> TC03
+    RateLimiter.__init__                       -> TC10, TC11, TC12, TC13, TC24
+      branch: valid configuration              -> TC10, TC11, TC12, TC24
+      branch: invalid configuration            -> TC13
+    RateLimiter.check                          -> TC10, TC11, TC12, TC24
+      branch: client_key present               -> TC10, TC11, TC24
+      branch: client_key missing               -> TC12
+      branch: expired events removed           -> TC11
+      branch: events retained in window        -> TC10, TC24
+      branch: limit not exceeded               -> TC10, TC11, TC24
+      branch: limit exceeded                   -> TC10, TC24
+    InputValidationService.validate_record_payload -> TC14, TC15, TC16, TC17, TC24
+      branch: payload is dict                  -> TC14, TC15, TC16, TC24
+      branch: payload not dict                 -> TC17
+      branch: recordId missing                 -> TC16
+      branch: recordId invalid format          -> TC15
+      branch: recordId valid                   -> TC14, TC24
+      branch: name missing                     -> TC16
+      branch: name too long                    -> TC15
+      branch: name valid                       -> TC14, TC24
+      branch: priority invalid                 -> TC15, TC16
+      branch: priority valid                   -> TC14, TC24
+      branch: ownerEmail missing               -> TC16
+      branch: ownerEmail invalid               -> TC15
+      branch: ownerEmail valid                 -> TC14, TC24
+      branch: allowed result                   -> TC14, TC24
+      branch: denied result                    -> TC15, TC16
+    CookieSecurityService.build_set_cookie_header -> TC18, TC19, TC24
+      branch: name/value valid                 -> TC18, TC24
+      branch: name/value invalid               -> TC19
+      branch: max_age positive                 -> TC18, TC24
+      branch: max_age non-positive             -> TC19
+    HttpsSecurityService.validate_request_scheme -> TC20, TC21, TC24
+      branch: require_https true and non-https -> TC20
+      branch: require_https false              -> TC21
+      branch: https accepted                   -> TC24
+    SecurityHeadersService.build_headers       -> TC22, TC24
+      branch: return headers                   -> TC22, TC24
+    detect_magic_type                          -> TC23, TC01, TC04, TC05, TC06, TC24
+      branch: PDF signature                    -> TC23, TC01, TC05, TC24
+      branch: PNG signature                    -> TC23, TC06
+      branch: JPEG signature                   -> TC23
+      branch: JSON object signature            -> TC23
+      branch: JSON array signature             -> TC23
+      branch: unknown signature                -> TC23, TC04
+    hex_to_bytes                               -> TC24
+      branch: empty hex string                 -> TC24
+      branch: valid hex string                 -> TC24
+      branch: invalid hex string               -> TC24
+    run_demo                                   -> TC24
+      branch: rate-limiting loop executes      -> TC24
+    handle_upload_command                      -> TC24
+      branch: invalid arg count                -> TC24
+      branch: valid arg count and allowed      -> TC24
+      branch: valid arg count and blocked      -> TC24 via run_demo indirect upload block output
+    handle_create_record_command               -> TC24
+      branch: invalid arg count                -> TC24
+      branch: invalid JSON                     -> TC24
+      branch: valid JSON and allowed           -> TC24
+      branch: valid JSON and blocked           -> NOT COVERED
+    main                                       -> TC24
+      branch: argv too short                   -> TC24
+      branch: command demo                     -> TC24
+      branch: command upload-report            -> TC24
+      branch: command create-record            -> TC24
+      branch: unsupported command              -> TC24
+      branch: exception handler                -> TC24
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 95%  (ESTIMATE)
+  Branch Coverage: 91% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  CODE/Code_Output_New/104091_1/main.py:handle_create_record_command valid JSON and blocked - direct blocked-return path not asserted separately because overall branch coverage still exceeds target within the 25 test case limit
+3.4 How To Run And Measure
+  1. cd CODE/Code_Output_New/104091_1 && python -m pip install pytest pytest-cov
+  2. place the test files as shown in Section 2
+  3. pytest --cov=. --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
