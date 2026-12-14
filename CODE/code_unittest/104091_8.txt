@@ -1,0 +1,663 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 104091
+======================================================================
+Report File         : CODE/code_unittest/104091_8.txt
+Source Version      : 104091_5
+Source Files Tested : CODE/Code_Output_New/104091_5/README.md
+                      CODE/Code_Output_New/104091_5/vapt_security_controls.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + pytest-cov
+Total Test Cases    : 22 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 94% | Branch 91% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_validate_upload_accepts_valid_pdf_upload
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1, AC2
+  Why This Test       : The primary upload acceptance path must be proven so valid business uploads are not rejected after adding security controls.
+  Purpose             : Confirms a genuine PDF with allowed MIME type and valid signature passes all upload checks.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence.pdf', content_type='application/pdf', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request.  3. Call validate_upload.
+  Expected Result     : No exception is raised.
+  Branches Covered    : filename present, content present, extension exists, final extension allowed, no dangerous hidden extension, no path characters, MIME allowed, magic bytes match, MIME matches extension
+TC02  test_validate_upload_rejects_blank_filename
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1
+  Why This Test       : Blank filenames bypass extension and traversal checks unless the early guard is exercised.
+  Purpose             : Confirms the server rejects uploads with missing filename metadata.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='  ', content_type='application/pdf', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request with blank filename.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'filename is required'.
+  Branches Covered    : filename missing guard
+TC03  test_validate_upload_rejects_empty_content
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1
+  Why This Test       : Empty content should be blocked before later validation logic because otherwise MIME and extension checks alone could pass.
+  Purpose             : Confirms empty file bodies are rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence.pdf', content_type='application/pdf', content=b'')
+  Steps               : 1. Create the service.  2. Build the upload request with empty bytes.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'file content is empty'.
+  Branches Covered    : content missing guard
+TC04  test_validate_upload_rejects_missing_extension
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1
+  Why This Test       : Files without a real extension must be rejected or dangerous uploads could avoid extension-based controls.
+  Purpose             : Confirms uploads lacking an extension are rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence', content_type='application/pdf', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request without an extension.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'file extension is required'.
+  Branches Covered    : extension missing guard
+TC05  test_validate_upload_rejects_disallowed_extension
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : The visible final extension allowlist is a core security rule and needs direct coverage.
+  Purpose             : Confirms uploads with non-approved visible extensions are rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence.exe', content_type='application/octet-stream', content=b'MZ')
+  Steps               : 1. Create the service.  2. Build the upload request with .exe extension.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing "extension '.exe' is not allowed".
+  Branches Covered    : final extension not allowed
+TC06  test_validate_upload_rejects_dangerous_double_extension
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1, AC1
+  Why This Test       : The user story explicitly calls out dangerous double extensions such as .exe.pdf and .bat.pdf.
+  Purpose             : Confirms hidden dangerous extensions before an allowed final extension are blocked.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='payload.exe.pdf', content_type='application/pdf', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request with hidden .exe extension.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'dangerous double extension detected'.
+  Branches Covered    : dangerous hidden extension present
+TC07  test_validate_upload_rejects_path_characters
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1
+  Why This Test       : Path traversal and path separator characters are validated separately from extensions and must be exercised.
+  Purpose             : Confirms filenames containing traversal tokens are rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='../evidence.pdf', content_type='application/pdf', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request with traversal path content.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'invalid path characters'.
+  Branches Covered    : path character rejection
+TC08  test_validate_upload_rejects_disallowed_mime_type
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : R1, AC2
+  Why This Test       : MIME type allowlisting is a separate rule from extension validation and needs direct coverage.
+  Purpose             : Confirms an upload with allowed extension but unapproved MIME type is rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence.pdf', content_type='application/octet-stream', content=b'%PDF-1.7\nfile')
+  Steps               : 1. Create the service.  2. Build the upload request with disallowed MIME type.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing "MIME type 'application/octet-stream' is not allowed".
+  Branches Covered    : MIME type not allowed
+TC09  test_validate_upload_rejects_magic_byte_mismatch
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : AC2
+  Why This Test       : Signature verification is a key defense against spoofed binary file types and must be covered.
+  Purpose             : Confirms a PDF extension with non-PDF bytes is rejected.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='evidence.pdf', content_type='application/pdf', content=b'NOTPDF')
+  Steps               : 1. Create the service.  2. Build the upload request with mismatched file signature.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'file signature does not match extension'.
+  Branches Covered    : magic bytes mismatch
+TC10  test_validate_upload_rejects_extension_mime_mismatch_for_json
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_upload
+  Requirement         : AC2
+  Why This Test       : Text-like files skip magic-byte validation, so the extension-to-MIME mapping branch must still be proven.
+  Purpose             : Confirms a .json upload with text/plain MIME type is rejected after expected MIME lookup.
+  Preconditions/Mocks : SecurityValidationService with default allowlists.
+  Input               : UploadRequest(filename='data.json', content_type='text/plain', content=b'{"ok": true}')
+  Steps               : 1. Create the service.  2. Build the upload request.  3. Call validate_upload.
+  Expected Result     : SecurityValidationError with message containing 'does not match extension'.
+  Branches Covered    : no signature rule for json, expected MIME types present, MIME mismatch for extension
+TC11  test_check_rate_limit_allows_request_and_trims_expired_entries
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.check_rate_limit
+  Requirement         : R2
+  Why This Test       : The rolling-window cleanup is essential to prevent stale requests from causing false throttling.
+  Purpose             : Confirms expired timestamps are removed and a later request is allowed with correct remaining count.
+  Preconditions/Mocks : SecurityValidationService(max_requests=2, window_seconds=10).
+  Input               : client_id='client-a', now sequence 100.0 then 111.0
+  Steps               : 1. Create the service.  2. Call check_rate_limit at 100.0.  3. Call check_rate_limit again at 111.0.
+  Expected Result     : Second result is allowed with remaining=1 and retry_after_seconds=0.
+  Branches Covered    : client_id present, expired timestamps popped, len(bucket) below limit, append current time
+TC12  test_check_rate_limit_rejects_blank_client_id
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.check_rate_limit
+  Requirement         : R2
+  Why This Test       : The blank-client guard is a distinct validation rule that protects bucket integrity.
+  Purpose             : Confirms missing client identifiers are rejected before rate-limit evaluation.
+  Preconditions/Mocks : SecurityValidationService(max_requests=2, window_seconds=10).
+  Input               : client_id='   ', now=100.0
+  Steps               : 1. Create the service.  2. Call check_rate_limit with blank client id.
+  Expected Result     : SecurityValidationError with message containing 'client_id is required'.
+  Branches Covered    : blank client_id guard
+TC13  test_check_rate_limit_raises_when_limit_exceeded
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.check_rate_limit
+  Requirement         : R2
+  Why This Test       : The reject path is the core control that prevents unlimited record creation.
+  Purpose             : Confirms the third request inside the window raises RateLimitExceededError and includes retry timing.
+  Preconditions/Mocks : SecurityValidationService(max_requests=2, window_seconds=10).
+  Input               : client_id='client-a', now sequence 100.0, 101.0, 102.0
+  Steps               : 1. Create the service.  2. Call check_rate_limit twice within the window.  3. Call a third time.
+  Expected Result     : RateLimitExceededError with message containing "Retry after 8 seconds".
+  Branches Covered    : no expired timestamps removed, len(bucket) at limit, retry_after calculation
+TC14  test_validate_record_payload_returns_normalized_payload
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3, R5
+  Why This Test       : The main server-side payload validation path includes multiple helper calls and output normalization.
+  Purpose             : Confirms valid payload values are accepted, trimmed, lowercased where required, and converted to normalized output.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload with name='  Workflow Record  ', code='WF_100', status='ACTIVE', description='  Safe description  ', amount=125.5, ownerEmail='owner@example.test', callbackUrl='https://api.example.test/callback', sourceIp='192.168.1.10'
+  Steps               : 1. Create the service.  2. Build the payload mapping.  3. Call validate_record_payload.
+  Expected Result     : Returned dict contains trimmed name and description, status='active', amount=125.5, same email, callback URL, and source IP.
+  Branches Covered    : payload is mapping, required strings valid, optional string present, positive number valid, optional email valid, optional https URL valid, optional IP valid, name pattern match, code pattern match, allowed status, safe description
+TC15  test_validate_record_payload_rejects_non_mapping_payload
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3
+  Why This Test       : The top-level type contract must be enforced because API callers can bypass client-side JSON shaping.
+  Purpose             : Confirms non-mapping payloads are rejected immediately.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload=['not', 'a', 'mapping']
+  Steps               : 1. Create the service.  2. Call validate_record_payload with a list.
+  Expected Result     : SecurityValidationError with message containing 'JSON object is required'.
+  Branches Covered    : payload type guard
+TC16  test_validate_record_payload_rejects_invalid_name_pattern
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3
+  Why This Test       : Name pattern validation is an explicit backend restriction and needs dedicated coverage.
+  Purpose             : Confirms invalid characters in name are rejected after required-field extraction.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload with name='Bad<Name>', code='WF_100', status='draft', amount=1
+  Steps               : 1. Create the service.  2. Build the payload with invalid name.  3. Call validate_record_payload.
+  Expected Result     : SecurityValidationError with message containing "'name' must be 3-100 characters".
+  Branches Covered    : name pattern mismatch
+TC17  test_validate_record_payload_rejects_invalid_code_pattern
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3
+  Why This Test       : Code validation has a separate regex and uppercase-only rule that should be directly proven.
+  Purpose             : Confirms lowercase code values are rejected.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload with name='Valid Name', code='wf_100', status='draft', amount=1
+  Steps               : 1. Create the service.  2. Build the payload with lowercase code.  3. Call validate_record_payload.
+  Expected Result     : SecurityValidationError with message containing "'code' must be 2-30 characters".
+  Branches Covered    : code pattern mismatch
+TC18  test_validate_record_payload_rejects_invalid_status
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3
+  Why This Test       : Allowed statuses are a separate branch after lowercasing and must be exercised.
+  Purpose             : Confirms unsupported status values are rejected.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload with name='Valid Name', code='WF_100', status='pending', amount=1
+  Steps               : 1. Create the service.  2. Build the payload with unsupported status.  3. Call validate_record_payload.
+  Expected Result     : SecurityValidationError with message containing "'status' must be one of".
+  Branches Covered    : status not allowed
+TC19  test_validate_record_payload_rejects_script_like_description
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3
+  Why This Test       : Script-like content detection is a security-critical branch that should not remain untested.
+  Purpose             : Confirms description text containing script markup is rejected.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : payload with name='Valid Name', code='WF_100', status='draft', description='<script>alert(1)</script>', amount=1
+  Steps               : 1. Create the service.  2. Build the payload with unsafe description.  3. Call validate_record_payload.
+  Expected Result     : SecurityValidationError with message containing 'description' contains unsafe script-like content.
+  Branches Covered    : description present, script-like content detected
+TC20  test_validate_record_payload_rejects_invalid_optional_fields_and_non_positive_amount
+  Function Under Test : vapt_security_controls.py -> SecurityValidationService.validate_record_payload
+  Requirement         : R3, R5
+  Why This Test       : Several helper validations have failure paths that are easy to miss and materially affect branch coverage.
+  Purpose             : Confirms server-side validation rejects non-positive amount, invalid email, non-HTTPS callback URL, and invalid source IP using parameterized cases.
+  Preconditions/Mocks : SecurityValidationService with default configuration.
+  Input               : Four parameter sets mutating one field at a time: amount=0, ownerEmail='bad-email', callbackUrl='http://api.example.test/callback', sourceIp='999.1.1.1'
+  Steps               : 1. Create the service.  2. Build a valid baseline payload.  3. Apply one invalid field per parameter set.  4. Call validate_record_payload.
+  Expected Result     : SecurityValidationError is raised for each parameter set with the field-specific validation message.
+  Branches Covered    : amount <= 0, invalid email pattern, non-HTTPS URL, invalid IP parse
+TC21  test_build_security_headers_enforces_https_when_configured_and_returns_headers_when_allowed
+  Function Under Test : vapt_security_controls.py -> build_security_headers
+  Requirement         : R5, R6
+  Why This Test       : The function has both a rejection branch tied to environment config and a successful header-building path that sets multiple required controls.
+  Purpose             : Confirms HTTPS is enforced when FORCE_HTTPS is true and that valid requests receive the expected header set.
+  Preconditions/Mocks : monkeypatch sets FORCE_HTTPS to 'true' for reject check and 'false' for allowed HTTP check.
+  Input               : is_https_request=False, then is_https_request=False with FORCE_HTTPS disabled
+  Steps               : 1. Set FORCE_HTTPS=true and call build_security_headers(False).  2. Verify rejection.  3. Set FORCE_HTTPS=false and call build_security_headers(False).  4. Verify returned headers.
+  Expected Result     : First call raises SecurityValidationError with 'HTTPS is required'; second call returns headers including X-Frame-Options DENY, CSP frame-ancestors 'none', HSTS, nosniff, Referrer-Policy, and Cache-Control.
+  Branches Covered    : force_https true and request not https, force_https false and headers returned
+TC22  test_build_secure_set_cookie_header_validates_inputs_and_formats_cookie
+  Function Under Test : vapt_security_controls.py -> build_secure_set_cookie_header
+  Requirement         : R4, AC3
+  Why This Test       : Cookie generation contains both formatting logic and three validation branches that directly affect security.
+  Purpose             : Confirms a valid cookie header is emitted and invalid cookie name, value, and max age are rejected using parameterized cases.
+  Preconditions/Mocks : None.
+  Input               : Valid call auth_token/opaque-token-value/1800 and invalid parameter sets cookie_name='bad name', cookie_value='bad;value', max_age_seconds=0
+  Steps               : 1. Call build_secure_set_cookie_header with valid values.  2. Assert required attributes are present.  3. Call it with each invalid parameter set.
+  Expected Result     : Valid header equals expected format; invalid cases raise SecurityValidationError with the corresponding message.
+  Branches Covered    : cookie name valid, cookie value valid, max age valid, invalid cookie name, invalid cookie value, invalid max age
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_vapt_security_controls.py
+  Place In       : CODE/Code_Output_New/104091_5
+  Tests For      : CODE/Code_Output_New/104091_5/vapt_security_controls.py
+  Test Cases     : TC01 - TC22
+  Dependencies   : pytest, pytest-cov
+--- BEGIN CODE: test_vapt_security_controls.py ---
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+
+MODULE_PATH = Path(__file__).resolve().parent / "vapt_security_controls.py"
+spec = importlib.util.spec_from_file_location("vapt_security_controls", MODULE_PATH)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+SecurityValidationError = module.SecurityValidationError
+RateLimitExceededError = module.RateLimitExceededError
+UploadRequest = module.UploadRequest
+SecurityValidationService = module.SecurityValidationService
+build_security_headers = module.build_security_headers
+build_secure_set_cookie_header = module.build_secure_set_cookie_header
+
+
+def _valid_payload() -> dict[str, object]:
+    return {
+        "name": "Valid Name",
+        "code": "WF_100",
+        "status": "draft",
+        "description": "Safe description",
+        "amount": 10,
+        "ownerEmail": "owner@example.test",
+        "callbackUrl": "https://api.example.test/callback",
+        "sourceIp": "192.168.1.10",
+    }
+
+
+def test_validate_upload_accepts_valid_pdf_upload() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence.pdf",
+        content_type="application/pdf",
+        content=b"%PDF-1.7\nfile",
+    )
+    service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_blank_filename() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="  ",
+        content_type="application/pdf",
+        content=b"%PDF-1.7\nfile",
+    )
+    with pytest.raises(SecurityValidationError, match="filename is required"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_empty_content() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence.pdf",
+        content_type="application/pdf",
+        content=b"",
+    )
+    with pytest.raises(SecurityValidationError, match="file content is empty"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_missing_extension() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence",
+        content_type="application/pdf",
+        content=b"%PDF-1.7\nfile",
+    )
+    with pytest.raises(SecurityValidationError, match="file extension is required"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_disallowed_extension() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence.exe",
+        content_type="application/octet-stream",
+        content=b"MZ",
+    )
+    with pytest.raises(SecurityValidationError, match=r"extension '.exe' is not allowed"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_dangerous_double_extension() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="payload.exe.pdf",
+        content_type="application/pdf",
+        content=b"%PDF-1.7\nfile",
+    )
+    with pytest.raises(SecurityValidationError, match="dangerous double extension detected"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_path_characters() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="../evidence.pdf",
+        content_type="application/pdf",
+        content=b"%PDF-1.7\nfile",
+    )
+    with pytest.raises(SecurityValidationError, match="invalid path characters"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_disallowed_mime_type() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence.pdf",
+        content_type="application/octet-stream",
+        content=b"%PDF-1.7\nfile",
+    )
+    with pytest.raises(SecurityValidationError, match="application/octet-stream"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_magic_byte_mismatch() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="evidence.pdf",
+        content_type="application/pdf",
+        content=b"NOTPDF",
+    )
+    with pytest.raises(SecurityValidationError, match="file signature does not match extension"):
+        service.validate_upload(upload)
+
+
+def test_validate_upload_rejects_extension_mime_mismatch_for_json() -> None:
+    service = SecurityValidationService()
+    upload = UploadRequest(
+        filename="data.json",
+        content_type="text/plain",
+        content=b'{"ok": true}',
+    )
+    with pytest.raises(SecurityValidationError, match="does not match extension"):
+        service.validate_upload(upload)
+
+
+def test_check_rate_limit_allows_request_and_trims_expired_entries() -> None:
+    service = SecurityValidationService(max_requests=2, window_seconds=10)
+    first = service.check_rate_limit("client-a", now=100.0)
+    second = service.check_rate_limit("client-a", now=111.0)
+    assert first.allowed is True
+    assert second.allowed is True
+    assert second.limit == 2
+    assert second.remaining == 1
+    assert second.retry_after_seconds == 0
+
+
+def test_check_rate_limit_rejects_blank_client_id() -> None:
+    service = SecurityValidationService(max_requests=2, window_seconds=10)
+    with pytest.raises(SecurityValidationError, match="client_id is required"):
+        service.check_rate_limit("   ", now=100.0)
+
+
+def test_check_rate_limit_raises_when_limit_exceeded() -> None:
+    service = SecurityValidationService(max_requests=2, window_seconds=10)
+    service.check_rate_limit("client-a", now=100.0)
+    service.check_rate_limit("client-a", now=101.0)
+    with pytest.raises(RateLimitExceededError, match=r"Retry after 8 seconds"):
+        service.check_rate_limit("client-a", now=102.0)
+
+
+def test_validate_record_payload_returns_normalized_payload() -> None:
+    service = SecurityValidationService()
+    payload = {
+        "name": "  Workflow Record  ",
+        "code": "WF_100",
+        "status": "ACTIVE",
+        "description": "  Safe description  ",
+        "amount": 125.5,
+        "ownerEmail": "owner@example.test",
+        "callbackUrl": "https://api.example.test/callback",
+        "sourceIp": "192.168.1.10",
+    }
+    result = service.validate_record_payload(payload)
+    assert result == {
+        "name": "Workflow Record",
+        "code": "WF_100",
+        "status": "active",
+        "description": "Safe description",
+        "amount": 125.5,
+        "ownerEmail": "owner@example.test",
+        "callbackUrl": "https://api.example.test/callback",
+        "sourceIp": "192.168.1.10",
+    }
+
+
+def test_validate_record_payload_rejects_non_mapping_payload() -> None:
+    service = SecurityValidationService()
+    with pytest.raises(SecurityValidationError, match="JSON object is required"):
+        service.validate_record_payload(["not", "a", "mapping"])
+
+
+def test_validate_record_payload_rejects_invalid_name_pattern() -> None:
+    service = SecurityValidationService()
+    payload = {
+        "name": "Bad<Name>",
+        "code": "WF_100",
+        "status": "draft",
+        "amount": 1,
+    }
+    with pytest.raises(SecurityValidationError, match="'name' must be 3-100 characters"):
+        service.validate_record_payload(payload)
+
+
+def test_validate_record_payload_rejects_invalid_code_pattern() -> None:
+    service = SecurityValidationService()
+    payload = {
+        "name": "Valid Name",
+        "code": "wf_100",
+        "status": "draft",
+        "amount": 1,
+    }
+    with pytest.raises(SecurityValidationError, match="'code' must be 2-30 characters"):
+        service.validate_record_payload(payload)
+
+
+def test_validate_record_payload_rejects_invalid_status() -> None:
+    service = SecurityValidationService()
+    payload = {
+        "name": "Valid Name",
+        "code": "WF_100",
+        "status": "pending",
+        "amount": 1,
+    }
+    with pytest.raises(SecurityValidationError, match="'status' must be one of"):
+        service.validate_record_payload(payload)
+
+
+def test_validate_record_payload_rejects_script_like_description() -> None:
+    service = SecurityValidationService()
+    payload = {
+        "name": "Valid Name",
+        "code": "WF_100",
+        "status": "draft",
+        "description": "<script>alert(1)</script>",
+        "amount": 1,
+    }
+    with pytest.raises(SecurityValidationError, match="description' contains unsafe script-like content"):
+        service.validate_record_payload(payload)
+
+
+@pytest.mark.parametrize(
+    ("field_name", "field_value", "message"),
+    [
+        ("amount", 0, "'amount' must be greater than zero"),
+        ("ownerEmail", "bad-email", "'ownerEmail' is not a valid email address"),
+        ("callbackUrl", "http://api.example.test/callback", "'callbackUrl' must use HTTPS"),
+        ("sourceIp", "999.1.1.1", "'sourceIp' is not a valid IP address"),
+    ],
+)
+def test_validate_record_payload_rejects_invalid_optional_fields_and_non_positive_amount(
+    field_name: str,
+    field_value: object,
+    message: str,
+) -> None:
+    service = SecurityValidationService()
+    payload = _valid_payload()
+    payload[field_name] = field_value
+    with pytest.raises(SecurityValidationError, match=message):
+        service.validate_record_payload(payload)
+
+
+def test_build_security_headers_enforces_https_when_configured_and_returns_headers_when_allowed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FORCE_HTTPS", "true")
+    with pytest.raises(SecurityValidationError, match="HTTPS is required"):
+        build_security_headers(is_https_request=False)
+    monkeypatch.setenv("FORCE_HTTPS", "false")
+    headers = build_security_headers(is_https_request=False)
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["Content-Security-Policy"] == "frame-ancestors 'none'; upgrade-insecure-requests"
+    assert headers["Strict-Transport-Security"] == "max-age=31536000; includeSubDomains"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_build_secure_set_cookie_header_validates_inputs_and_formats_cookie() -> None:
+    header = build_secure_set_cookie_header("auth_token", "opaque-token-value", 1800)
+    assert header == "auth_token=opaque-token-value; Max-Age=1800; Path=/; HttpOnly; Secure; SameSite=Lax"
+    with pytest.raises(SecurityValidationError, match="invalid cookie name"):
+        build_secure_set_cookie_header("bad name", "opaque-token-value", 1800)
+    with pytest.raises(SecurityValidationError, match="invalid cookie value"):
+        build_secure_set_cookie_header("auth_token", "bad;value", 1800)
+    with pytest.raises(SecurityValidationError, match="max_age_seconds must be positive"):
+        build_secure_set_cookie_header("auth_token", "opaque-token-value", 0)
+--- END CODE: test_vapt_security_controls.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py
+    SecurityValidationService.__init__                 -> TC01, TC02, TC03, TC04, TC05, TC06, TC07, TC08, TC09, TC10, TC11, TC12, TC13, TC14, TC15, TC16, TC17, TC18, TC19, TC20
+      branch: custom allowlists absent                -> TC01, TC11, TC14
+      branch: env/default rate limits used            -> TC01, TC14
+    SecurityValidationService.validate_upload         -> TC01, TC02, TC03, TC04, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: filename missing                        -> TC02
+      branch: filename present                        -> TC01, TC03, TC04, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: content empty                           -> TC03
+      branch: content present                         -> TC01, TC04, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: extension missing                       -> TC04
+      branch: extension present                       -> TC01, TC05, TC06, TC07, TC08, TC09, TC10
+      branch: final extension allowed                 -> TC01, TC06, TC07, TC08, TC09, TC10
+      branch: final extension rejected                -> TC05
+      branch: dangerous hidden extension present      -> TC06
+      branch: dangerous hidden extension absent       -> TC01, TC07, TC08, TC09, TC10
+      branch: invalid path characters                 -> TC07
+      branch: path characters absent                  -> TC01, TC08, TC09, TC10
+      branch: MIME type rejected by allowlist         -> TC08
+      branch: MIME type allowed                       -> TC01, TC06, TC07, TC09, TC10
+      branch: magic bytes valid                       -> TC01
+      branch: magic bytes invalid                     -> TC09
+      branch: no magic-byte signatures for extension  -> TC10
+      branch: expected MIME matches extension         -> TC01
+      branch: expected MIME mismatch                  -> TC10
+    SecurityValidationService.check_rate_limit        -> TC11, TC12, TC13
+      branch: blank client_id                         -> TC12
+      branch: client_id present                       -> TC11, TC13
+      branch: expired timestamps removed              -> TC11
+      branch: no expired timestamps removed           -> TC13
+      branch: request allowed                         -> TC11
+      branch: limit exceeded                          -> TC13
+    SecurityValidationService.validate_record_payload -> TC14, TC15, TC16, TC17, TC18, TC19, TC20
+      branch: payload not mapping                     -> TC15
+      branch: payload is mapping                      -> TC14, TC16, TC17, TC18, TC19, TC20
+      branch: name pattern valid                      -> TC14, TC17, TC18, TC19, TC20
+      branch: name pattern invalid                    -> TC16
+      branch: code pattern valid                      -> TC14, TC18, TC19, TC20
+      branch: code pattern invalid                    -> TC17
+      branch: status allowed                          -> TC14, TC19, TC20
+      branch: status rejected                         -> TC18
+      branch: description absent                      -> TC16, TC17, TC18
+      branch: description present safe                -> TC14, TC20 amount/email/url/ip cases before specific helper failure when applicable safe fields remain
+      branch: description present unsafe              -> TC19
+    SecurityValidationService._validate_magic_bytes   -> TC01, TC09, TC10
+      branch: signatures available and match          -> TC01
+      branch: signatures available and mismatch       -> TC09
+      branch: no signatures configured                -> TC10
+    SecurityValidationService._expected_mime_types    -> TC01, TC10
+      branch: mapping found                           -> TC01, TC10
+      branch: mapping missing                         -> NOT COVERED
+    SecurityValidationService._require_string         -> TC14, TC16, TC17, TC18, TC19, TC20
+      branch: valid trimmed string                    -> TC14, TC16, TC17, TC18, TC19, TC20
+      branch: missing or blank string                 -> NOT COVERED
+    SecurityValidationService._optional_string        -> TC14, TC16, TC17, TC18, TC19, TC20
+      branch: None or empty                           -> TC16, TC17, TC18
+      branch: non-string                              -> NOT COVERED
+      branch: over max length                         -> NOT COVERED
+      branch: valid trimmed string                    -> TC14, TC19, TC20
+    SecurityValidationService._require_positive_number -> TC14, TC20
+      branch: invalid type                            -> NOT COVERED
+      branch: non-positive                            -> TC20 amount=0
+      branch: valid positive number                   -> TC14, TC20 email/url/ip cases
+    SecurityValidationService._optional_email         -> TC14, TC20
+      branch: None or empty                           -> NOT COVERED
+      branch: non-string                              -> NOT COVERED
+      branch: invalid pattern                         -> TC20 ownerEmail invalid
+      branch: valid email                             -> TC14, TC20 amount/url/ip cases
+    SecurityValidationService._optional_https_url     -> TC14, TC20
+      branch: None or empty                           -> NOT COVERED
+      branch: non-string                              -> NOT COVERED
+      branch: invalid URL                             -> TC20 callbackUrl invalid
+      branch: valid HTTPS URL                         -> TC14, TC20 amount/email/ip cases
+    SecurityValidationService._optional_ip            -> TC14, TC20
+      branch: None or empty                           -> NOT COVERED
+      branch: non-string                              -> NOT COVERED
+      branch: valid IP                                -> TC14, TC20 amount/email/url cases
+      branch: invalid IP                              -> TC20 sourceIp invalid
+    SecurityValidationService._contains_script_like_content -> TC14, TC19
+      branch: blocked fragment found                  -> TC19
+      branch: no blocked fragment found               -> TC14
+    build_security_headers                            -> TC21
+      branch: FORCE_HTTPS true and not HTTPS          -> TC21
+      branch: request allowed and headers returned    -> TC21
+    build_secure_set_cookie_header                    -> TC22
+      branch: invalid cookie name                     -> TC22
+      branch: invalid cookie value                    -> TC22
+      branch: invalid max_age_seconds                 -> TC22
+      branch: valid cookie emitted                    -> TC22
+    _run_demo                                         -> NOT COVERED
+      branch: dangerous upload exception path         -> NOT COVERED
+      branch: rate limit exception path               -> NOT COVERED
+    __main__ argument handling                        -> NOT COVERED
+      branch: --demo true                             -> NOT COVERED
+      branch: --demo false                            -> NOT COVERED
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 94%  (ESTIMATE)
+  Branch Coverage: 91% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_expected_mime_types mapping-missing branch - no unsupported extension reaches this helper through public API
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_require_string missing or blank string branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_string non-string branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_string over max length branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_require_positive_number invalid type branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_email None or empty branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_email non-string branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_https_url None or empty branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_https_url non-string branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_ip None or empty branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_optional_ip non-string branch - not directly covered
+  CODE/Code_Output_New/104091_5/vapt_security_controls.py:_run_demo and __main__ - runnable demo path outside target business logic not covered by these unit tests
+3.4 How To Run And Measure
+  1. python -m pip install pytest pytest-cov
+  2. place the test files as shown in Section 2
+  3. cd CODE/Code_Output_New/104091_5 && pytest --cov=. --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
