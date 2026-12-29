@@ -1,0 +1,763 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 134923
+======================================================================
+Report File         : CODE/code_unittest/134923.txt
+Source Version      : 134923
+Source Files Tested : CODE/Code_Output_New/134923/README.md
+                      CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py
+Language            : Python
+Test Framework      : pytest + unittest.mock/monkeypatch + pytest-cov
+Total Test Cases    : 19 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 91% | Branch 88% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_remove_namespaces_strips_namespace_prefixes
+  Function Under Test : tableau_powerbi_documentation_agent.py -> remove_namespaces
+  Requirement         : R8
+  Why This Test       : Namespace stripping is foundational for all later XPath lookups; without it, workbook parsing can silently miss metadata.
+  Purpose             : Confirms namespaced XML tags are normalized while retaining element structure.
+  Preconditions/Mocks : XML root built from inline namespaced XML.
+  Input               : Root element with workbook and child tags using XML namespaces.
+  Steps               : 1. Parse XML string into an Element.  2. Call remove_namespaces.  3. Inspect root and child tag names.
+  Expected Result     : Returned tree has namespace-free tags such as workbook and datasource.
+  Branches Covered    : remove_namespaces loop with namespaced tag branch
+TC02  test_safe_findall_returns_empty_list_for_none
+  Function Under Test : tableau_powerbi_documentation_agent.py -> safe_findall
+  Requirement         : R8
+  Why This Test       : Missing parent nodes are common across workbook variants and must not raise errors.
+  Purpose             : Confirms absent nodes produce an empty result.
+  Preconditions/Mocks : None.
+  Input               : node=None, xpath='.//column'
+  Steps               : 1. Call safe_findall with None.  2. Capture the result.
+  Expected Result     : Empty list is returned.
+  Branches Covered    : safe_findall node is None
+TC03  test_safe_findall_returns_matches_for_present_node
+  Function Under Test : tableau_powerbi_documentation_agent.py -> safe_findall
+  Requirement         : R8
+  Why This Test       : The helper must still delegate correctly for valid XML nodes.
+  Purpose             : Confirms matching child elements are returned for a real node.
+  Preconditions/Mocks : XML root built from inline XML containing two column nodes.
+  Input               : Datasource node and xpath './/column'
+  Steps               : 1. Parse XML.  2. Select datasource node.  3. Call safe_findall.
+  Expected Result     : Two matching column elements are returned.
+  Branches Covered    : safe_findall normal findall path
+TC04  test_load_tableau_xml_returns_root_without_namespaces
+  Function Under Test : tableau_powerbi_documentation_agent.py -> load_tableau_xml
+  Requirement         : R1, R8
+  Why This Test       : Loading a valid workbook is the main entry path and must combine file parsing with namespace normalization.
+  Purpose             : Confirms a valid .twb file is parsed and returned as a normalized root element.
+  Preconditions/Mocks : Temporary file containing valid XML workbook.
+  Input               : Path to a valid .twb file.
+  Steps               : 1. Write XML workbook to temp file.  2. Call load_tableau_xml.  3. Verify root and child tag names.
+  Expected Result     : Root element is returned and tags are namespace-free.
+  Branches Covered    : load_tableau_xml success path
+TC05  test_load_tableau_xml_raises_value_error_for_parse_error
+  Function Under Test : tableau_powerbi_documentation_agent.py -> load_tableau_xml
+  Requirement         : R1, R8
+  Why This Test       : Invalid workbook XML is a documented failure mode and must produce a clear validation error.
+  Purpose             : Confirms XML parse failures are wrapped as ValueError with parse context.
+  Preconditions/Mocks : Temporary file containing malformed XML.
+  Input               : Path to malformed .twb content.
+  Steps               : 1. Write malformed XML.  2. Call load_tableau_xml.  3. Assert ValueError contents.
+  Expected Result     : ValueError mentioning failed XML parsing is raised.
+  Branches Covered    : load_tableau_xml ET.ParseError branch
+TC06  test_load_tableau_xml_raises_value_error_for_os_error
+  Function Under Test : tableau_powerbi_documentation_agent.py -> load_tableau_xml
+  Requirement         : R1, R8
+  Why This Test       : File access failures must be surfaced cleanly rather than leaking raw OSError to callers.
+  Purpose             : Confirms open failures are wrapped as ValueError.
+  Preconditions/Mocks : Patch xml.etree.ElementTree.parse to raise OSError.
+  Input               : Nonexistent path object used with patched parser.
+  Steps               : 1. Patch ET.parse to raise OSError.  2. Call load_tableau_xml.  3. Assert ValueError contents.
+  Expected Result     : ValueError mentioning failed to open workbook is raised.
+  Branches Covered    : load_tableau_xml OSError branch
+TC07  test_clean_name_handles_none_blank_and_trimmed_values
+  Function Under Test : tableau_powerbi_documentation_agent.py -> clean_name
+  Requirement         : Internal logic
+  Why This Test       : Many extractors rely on normalization and different input shapes must be consistent.
+  Purpose             : Confirms None stays None, blank strings become None, and surrounding whitespace is trimmed.
+  Preconditions/Mocks : None.
+  Input               : None, '   ', '  value  '
+  Steps               : 1. Call clean_name for each input.  2. Compare outputs.
+  Expected Result     : Outputs are None, None, and 'value'.
+  Branches Covered    : clean_name value is None, blank after strip, non-empty after strip
+TC08  test_extract_columns_extracts_formula_parameter_aliases_and_skips_noise
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_columns
+  Requirement         : R2, R3
+  Why This Test       : Datasource extraction depends on correct interpretation of normal columns, calculated fields, parameters, aliases, and duplicate-noise relation columns.
+  Purpose             : Confirms rich column metadata is extracted and irrelevant relation-only columns are skipped.
+  Preconditions/Mocks : Datasource XML with standard column, calculated field, parameter field, aliases, hidden flag, and one empty relation column.
+  Input               : Datasource XML element.
+  Steps               : 1. Parse datasource XML.  2. Call extract_columns.  3. Inspect resulting ColumnInfo objects.
+  Expected Result     : Three analytical columns are returned with correct formula, parameter markers, aliases, defaults, and hidden values; noise column is excluded.
+  Branches Covered    : extract_columns skip-noise branch, calculation present branch, parameter branch, hidden true and false
+TC09  test_extract_relationships_collects_clause_and_expression_fragments
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_relationships
+  Requirement         : R2
+  Why This Test       : Join and relationship metadata is critical for migration planning and contains nested optional content.
+  Purpose             : Confirms relation details, clause serialization, and expression aggregation are captured.
+  Preconditions/Mocks : Datasource XML with relation containing clause and nested expressions.
+  Input               : Datasource XML element and datasource name 'SalesDS'.
+  Steps               : 1. Parse datasource relation XML.  2. Call extract_relationships.  3. Verify returned RelationInfo fields.
+  Expected Result     : One relationship is returned with datasource, relation type, table, join type, clause text, and joined expression string.
+  Branches Covered    : extract_relationships clause present, expression fragments present
+TC10  test_extract_datasource_filters_reads_values_and_formula
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_datasource_filters
+  Requirement         : R3
+  Why This Test       : Datasource filter behavior must be documented with exact values and formulas.
+  Purpose             : Confirms datasource filter scope, field, type, values, and formula are extracted.
+  Preconditions/Mocks : Datasource XML with filter using member values and formula attribute.
+  Input               : Datasource XML element and datasource name 'SalesDS'.
+  Steps               : 1. Parse filter XML.  2. Call extract_datasource_filters.  3. Inspect FilterInfo output.
+  Expected Result     : One filter is returned with datasource scope and populated values/formula.
+  Branches Covered    : extract_datasource_filters value collection path
+TC11  test_extract_data_sources_builds_datasource_docs_calculated_fields_parameters_and_filters
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_data_sources
+  Requirement         : R2, R3
+  Why This Test       : This aggregator combines several lower-level extractors and drives most of the final payload content.
+  Purpose             : Confirms datasource documentation, relationship list, calculated fields, parameters, and filters are all assembled from one datasource.
+  Preconditions/Mocks : Root XML with datasource, connection, multiple columns, relation, and filter.
+  Input               : Workbook XML root.
+  Steps               : 1. Parse workbook XML.  2. Call extract_data_sources.  3. Validate all five returned collections.
+  Expected Result     : Datasource doc has connection details and counts; related calculated field, parameter, relationship, and filter entries are produced.
+  Branches Covered    : extract_data_sources datasource with connection present, calculated field branch, parameter branch
+TC12  test_extract_worksheet_filters_reads_scope_and_values
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_worksheet_filters
+  Requirement         : R3, R4
+  Why This Test       : Worksheet-level filtering is separate from datasource filters and must preserve worksheet scope.
+  Purpose             : Confirms worksheet filter metadata is extracted correctly.
+  Preconditions/Mocks : Worksheet XML with one filter and two member values.
+  Input               : Worksheet XML element and worksheet name 'Sheet1'.
+  Steps               : 1. Parse worksheet XML.  2. Call extract_worksheet_filters.  3. Inspect result.
+  Expected Result     : One filter is returned with worksheet scope, field, filter type, and values.
+  Branches Covered    : extract_worksheet_filters value collection path
+TC13  test_extract_worksheets_builds_dependencies_axes_marks_parameters_and_filters
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_worksheets
+  Requirement         : R4
+  Why This Test       : Worksheet extraction includes multiple transformations and deduplication rules that drive downstream migration analysis.
+  Purpose             : Confirms worksheet docs contain datasource dependencies, rows, columns, marks, parameter usage, and embedded filters.
+  Preconditions/Mocks : Root XML with worksheet containing datasource-dependencies, rows, cols, marks, column-instances, and filter.
+  Input               : Workbook XML root.
+  Steps               : 1. Parse workbook XML.  2. Call extract_worksheets.  3. Verify worksheet document and separate worksheet filter output.
+  Expected Result     : One worksheet record is produced with sorted dependencies and parameter names; worksheet filter collection matches embedded filters.
+  Branches Covered    : extract_worksheets worksheet present, parameter detection branch
+TC14  test_extract_dashboards_collects_sheet_object_and_size_information
+  Function Under Test : tableau_powerbi_documentation_agent.py -> extract_dashboards
+  Requirement         : R4
+  Why This Test       : Dashboard structure is required to plan PowerBI report pages and container mapping.
+  Purpose             : Confirms dashboard names, sheets, object types, and size are extracted and deduplicated.
+  Preconditions/Mocks : Root XML with dashboard containing multiple zones.
+  Input               : Workbook XML root.
+  Steps               : 1. Parse dashboard XML.  2. Call extract_dashboards.  3. Inspect dashboard output.
+  Expected Result     : Dashboard record includes sorted unique sheets, object types, and size.
+  Branches Covered    : extract_dashboards dashboard present path
+TC15  test_build_migration_summary_counts_entities_and_marks
+  Function Under Test : tableau_powerbi_documentation_agent.py -> build_migration_summary
+  Requirement         : R9
+  Why This Test       : Migration summary is a key downstream planning artifact and must aggregate counts correctly.
+  Purpose             : Confirms counts and visualization mark frequency map are computed from documentation input.
+  Preconditions/Mocks : Documentation dictionary with datasources, relationships, fields, filters, worksheets, dashboards, and repeated marks.
+  Input               : Structured documentation dict.
+  Steps               : 1. Build documentation dict.  2. Call build_migration_summary.  3. Verify counts, marks, and migration notes.
+  Expected Result     : Summary counts match input cardinalities and mark types are tallied correctly.
+  Branches Covered    : build_migration_summary mark counting with populated marks
+TC16  test_collect_warnings_returns_expected_messages_for_sparse_metadata
+  Function Under Test : tableau_powerbi_documentation_agent.py -> collect_warnings
+  Requirement         : R6
+  Why This Test       : Warning generation is the main safeguard against silent metadata gaps.
+  Purpose             : Confirms all sparse-metadata warning branches trigger when their conditions are met.
+  Preconditions/Mocks : Documentation dictionary crafted to trigger each warning rule.
+  Input               : Datasources=[], worksheets=[], dashboards=[], relationships=[], filters=[] and variant with datasources and worksheets but no relationships or filters.
+  Steps               : 1. Call collect_warnings on empty metadata dict.  2. Call collect_warnings on populated-with-gaps dict.  3. Verify combined warning messages.
+  Expected Result     : Correct warning messages are emitted for missing datasources, worksheets, dashboards, relationships, and filters.
+  Branches Covered    : collect_warnings all conditional true branches
+TC17  test_build_payload_markdown_json_and_summary_use_extracted_content
+  Function Under Test : tableau_powerbi_documentation_agent.py -> build_documentation_payload, build_markdown, build_json_report, summarize_workbook
+  Requirement         : R5, R6, R9, AC1
+  Why This Test       : The final documentation artifacts must consistently reflect extracted workbook metadata across structured and human-readable outputs.
+  Purpose             : Confirms payload assembly, markdown rendering, JSON serialization, and console summary all include expected workbook information.
+  Preconditions/Mocks : Root XML containing datasource, relation, calculated field, parameter, filters, worksheet, dashboard, and workbook version.
+  Input               : Workbook XML root and file path '/tmp/Sales.twb'.
+  Steps               : 1. Parse workbook XML.  2. Build documentation payload.  3. Render markdown and JSON.  4. Generate summary string.
+  Expected Result     : Payload fields are populated, markdown contains major sections, JSON is parseable with workbook_name, and summary includes processed counts.
+  Branches Covered    : build_documentation_payload full assembly path, build_markdown populated sections, build_json_report serialization path, summarize_workbook path
+TC18  test_slugify_write_output_and_process_input_path_cover_success_and_validation_errors
+  Function Under Test : tableau_powerbi_documentation_agent.py -> slugify, write_output, process_input_path
+  Requirement         : R1, R5, R7
+  Why This Test       : File naming, output persistence, and input validation are core workflow utilities with multiple important branches.
+  Purpose             : Confirms slug generation, output files are written, file and directory input paths are resolved, and invalid input cases raise expected errors.
+  Preconditions/Mocks : Temporary directories and files including valid .twb, invalid extension file, nested workbook folder, and output directory.
+  Input               : Workbook names with punctuation, valid file path, directory path, missing path, and wrong-extension file.
+  Steps               : 1. Call slugify with special characters and blank-like value.  2. Build minimal WorkbookDocumentation and call write_output.  3. Call process_input_path for file, directory, missing path, and invalid extension.
+  Expected Result     : Slugified names are safe, markdown/json files exist, valid inputs return workbook lists, and invalid inputs raise ValueError with specific messages.
+  Branches Covered    : slugify sanitized and fallback branch, write_output success path, process_input_path missing path, file valid, file invalid extension, directory with files
+TC19  test_parse_arguments_and_main_handle_success_input_error_and_batch_processing_error
+  Function Under Test : tableau_powerbi_documentation_agent.py -> parse_arguments, main
+  Requirement         : R1, R6, R7, R8
+  Why This Test       : Main orchestration controls CLI behavior, exit codes, and resilient batch handling; these are the highest-risk operational branches.
+  Purpose             : Confirms argument parsing, successful orchestration, early input validation failure, and continued batch processing when one workbook errors.
+  Preconditions/Mocks : Patch processing helpers, output writers, and stdout/stderr capture; create argument lists only, no real infrastructure.
+  Input               : CLI argv for success run, invalid input run, and batch run with two workbooks where second raises an exception.
+  Steps               : 1. Call parse_arguments and verify parsed values.  2. Patch main dependencies for successful run and assert exit code 0 and output lines.  3. Patch process_input_path to raise ValueError and assert exit code 1 with stderr.  4. Patch batch run so one workbook succeeds and one fails and assert exit code 1 while success output is still printed.
+  Expected Result     : parse_arguments returns expected namespace, success path returns 0, input validation error returns 1 with ERROR line, and batch error path returns 1 with both success and failure outputs.
+  Branches Covered    : parse_arguments required/default path, main success path, main ValueError branch, main broad exception branch, loop across multiple files
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : test_tableau_powerbi_documentation_agent.py
+  Place In       : CODE/Code_Output_New/134923
+  Tests For      : CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py
+  Test Cases     : TC01 - TC19
+  Dependencies   : pytest, pytest-cov
+--- BEGIN CODE: test_tableau_powerbi_documentation_agent.py ---
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+import pytest
+
+
+MODULE_PATH = Path(__file__).resolve().parent / "tableau_powerbi_documentation_agent.py"
+spec = importlib.util.spec_from_file_location("tableau_powerbi_documentation_agent", MODULE_PATH)
+agent = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(agent)
+
+
+SAMPLE_WORKBOOK_XML = """
+<workbook version="2024.1" source-platform="SalesWorkbook">
+  <datasources>
+    <datasource name="ds1" caption="SalesDS">
+      <connection class="sqlserver" server="srv1" dbname="db1" schema="dbo" />
+      <column name="[Sales]" caption="Sales" role="measure" datatype="real" table="Orders" aggregation="sum" hidden="false" />
+      <column name="[Calc]" caption="Calc Caption" datatype="real" role="measure">
+        <calculation formula="SUM([Sales])" />
+      </column>
+      <column name="[Parameters].[Region]" caption="Region Param" datatype="string" param-domain-type="list" value="East">
+        <alias value="East" />
+        <alias value="West" />
+      </column>
+      <filter class="categorical" column="[Region]" formula="[Region] = 'East'">
+        <member value="East" />
+        <member value="West" />
+      </filter>
+      <relation type="join" table="Orders" join="inner">
+        <clause>Orders.CustomerID = Customers.ID</clause>
+        <expression op="=">[Orders].[CustomerID] [Customers].[ID]</expression>
+      </relation>
+    </datasource>
+  </datasources>
+  <worksheets>
+    <worksheet name="Sheet1" caption="Sheet Caption">
+      <datasource-dependencies datasource="SalesDS" />
+      <table>
+        <rows><column-instance name="[Sales]" /></rows>
+        <cols><column-instance name="[Region]" /></cols>
+      </table>
+      <mark class="bar" />
+      <mark class="line" />
+      <column-instance name="[Parameters].[Region]" />
+      <filter class="categorical" column="[Category]">
+        <member value="Furniture" />
+      </filter>
+    </worksheet>
+  </worksheets>
+  <dashboards>
+    <dashboard name="MainDashboard" size="automatic">
+      <zone name="Sheet1" type="worksheet" />
+      <zone name="Legend" type="legend" />
+      <zone name="Sheet1" type="worksheet" />
+    </dashboard>
+  </dashboards>
+</workbook>
+"""
+
+
+def _root(xml_text: str):
+    return ET.fromstring(xml_text)
+
+
+def _documentation():
+    return agent.WorkbookDocumentation(
+        workbook_name="Sales Workbook",
+        workbook_version="2024.1",
+        source_file="/tmp/Sales.twb",
+        datasources=[
+            {
+                "name": "SalesDS",
+                "connection_class": "sqlserver",
+                "server": "srv1",
+                "database": "db1",
+                "schema": "dbo",
+                "table_count": 1,
+                "column_count": 1,
+                "columns": [],
+            }
+        ],
+        relationships=[{"datasource": "SalesDS"}],
+        calculated_fields=[{"name": "[Calc]"}],
+        parameters=[{"name": "[Parameters].[Region]"}],
+        filters=[{"scope": "datasource:SalesDS"}],
+        worksheets=[{"name": "Sheet1", "marks": ["bar", "bar", "line"]}],
+        dashboards=[{"name": "MainDashboard"}],
+        migration_summary={"datasource_count": 1},
+        warnings=[],
+    )
+
+
+def test_remove_namespaces_strips_namespace_prefixes():
+    root = _root("<ns:workbook xmlns:ns='urn:test'><ns:datasource /><ns:worksheet /></ns:workbook>")
+    cleaned = agent.remove_namespaces(root)
+    assert cleaned.tag == "workbook"
+    assert [child.tag for child in cleaned] == ["datasource", "worksheet"]
+
+
+def test_safe_findall_returns_empty_list_for_none():
+    assert agent.safe_findall(None, ".//column") == []
+
+
+def test_safe_findall_returns_matches_for_present_node():
+    datasource = _root("<datasource><column name='a'/><column name='b'/></datasource>")
+    matches = agent.safe_findall(datasource, ".//column")
+    assert len(matches) == 2
+    assert [node.attrib["name"] for node in matches] == ["a", "b"]
+
+
+def test_load_tableau_xml_returns_root_without_namespaces(tmp_path):
+    file_path = tmp_path / "sample.twb"
+    file_path.write_text("<ns:workbook xmlns:ns='urn:test'><ns:datasource /></ns:workbook>", encoding="utf-8")
+    root = agent.load_tableau_xml(file_path)
+    assert root.tag == "workbook"
+    assert root.find("datasource") is not None
+
+
+def test_load_tableau_xml_raises_value_error_for_parse_error(tmp_path):
+    file_path = tmp_path / "broken.twb"
+    file_path.write_text("<workbook>", encoding="utf-8")
+    with pytest.raises(ValueError, match="Failed to parse XML"):
+        agent.load_tableau_xml(file_path)
+
+
+def test_load_tableau_xml_raises_value_error_for_os_error(monkeypatch):
+    def fake_parse(_):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(agent.ET, "parse", fake_parse)
+    with pytest.raises(ValueError, match="Failed to open workbook"):
+        agent.load_tableau_xml(Path("missing.twb"))
+
+
+def test_clean_name_handles_none_blank_and_trimmed_values():
+    assert agent.clean_name(None) is None
+    assert agent.clean_name("   ") is None
+    assert agent.clean_name("  value  ") == "value"
+
+
+def test_extract_columns_extracts_formula_parameter_aliases_and_skips_noise():
+    datasource = _root(
+        """
+        <datasource>
+          <column name="[Sales]" caption="Sales" role="measure" datatype="real" table="Orders" aggregation="sum" hidden="true" />
+          <column name="[Calc]" datatype="real"><calculation formula="SUM([Sales])" /></column>
+          <column name="[Parameters].[Region]" datatype="string" param-domain-type="list" value="East">
+            <alias value="East" />
+            <alias value="West" />
+          </column>
+          <column><alias value="ignored" /></column>
+        </datasource>
+        """
+    )
+    columns = agent.extract_columns(datasource)
+    assert len(columns) == 3
+    assert columns[0].hidden is True
+    assert columns[1].formula == "SUM([Sales])"
+    assert columns[2].is_parameter is True
+    assert columns[2].default_value == "East"
+    assert columns[2].aliases == ["East", "West"]
+
+
+def test_extract_relationships_collects_clause_and_expression_fragments():
+    datasource = _root(
+        """
+        <datasource>
+          <relation type="join" table="Orders" join="left">
+            <clause>Orders.CustomerID = Customers.ID</clause>
+            <expression op="=">[Orders].[CustomerID] [Customers].[ID]</expression>
+            <expression op="AND">[Orders].[Region] [Customers].[Region]</expression>
+          </relation>
+        </datasource>
+        """
+    )
+    relationships = agent.extract_relationships(datasource, "SalesDS")
+    assert len(relationships) == 1
+    relation = relationships[0]
+    assert relation.datasource == "SalesDS"
+    assert relation.relation_type == "join"
+    assert relation.table == "Orders"
+    assert relation.join_type == "left"
+    assert "<clause>Orders.CustomerID = Customers.ID</clause>" in relation.clause
+    assert relation.expression == "= | [Orders].[CustomerID] [Customers].[ID]\nAND | [Orders].[Region] [Customers].[Region]"
+
+
+def test_extract_datasource_filters_reads_values_and_formula():
+    datasource = _root(
+        """
+        <datasource>
+          <filter class="categorical" column="[Region]" formula="[Region]='East'">
+            <member value="East" />
+            <member value="West" />
+          </filter>
+        </datasource>
+        """
+    )
+    filters = agent.extract_datasource_filters(datasource, "SalesDS")
+    assert len(filters) == 1
+    assert filters[0].scope == "datasource:SalesDS"
+    assert filters[0].field == "[Region]"
+    assert filters[0].filter_type == "categorical"
+    assert filters[0].values == ["East", "West"]
+    assert filters[0].formula == "[Region]='East'"
+
+
+def test_extract_data_sources_builds_datasource_docs_calculated_fields_parameters_and_filters():
+    root = _root(SAMPLE_WORKBOOK_XML)
+    datasources, relationships, calculated_fields, parameters, filters = agent.extract_data_sources(root)
+    assert len(datasources) == 1
+    datasource = datasources[0]
+    assert datasource["name"] == "SalesDS"
+    assert datasource["connection_class"] == "sqlserver"
+    assert datasource["server"] == "srv1"
+    assert datasource["database"] == "db1"
+    assert datasource["schema"] == "dbo"
+    assert datasource["table_count"] == 1
+    assert datasource["column_count"] == 3
+    assert len(relationships) == 1
+    assert calculated_fields[0]["name"] == "[Calc]"
+    assert parameters[0]["default_value"] == "East"
+    assert filters[0]["scope"] == "datasource:SalesDS"
+
+
+def test_extract_worksheet_filters_reads_scope_and_values():
+    worksheet = _root(
+        """
+        <worksheet>
+          <filter class="categorical" field="[Category]">
+            <member value="Furniture" />
+            <member value="Office Supplies" />
+          </filter>
+        </worksheet>
+        """
+    )
+    filters = agent.extract_worksheet_filters(worksheet, "Sheet1")
+    assert len(filters) == 1
+    assert filters[0].scope == "worksheet:Sheet1"
+    assert filters[0].field == "[Category]"
+    assert filters[0].values == ["Furniture", "Office Supplies"]
+
+
+def test_extract_worksheets_builds_dependencies_axes_marks_parameters_and_filters():
+    root = _root(SAMPLE_WORKBOOK_XML)
+    worksheets, worksheet_filters = agent.extract_worksheets(root)
+    assert len(worksheets) == 1
+    worksheet = worksheets[0]
+    assert worksheet["name"] == "Sheet1"
+    assert worksheet["title"] == "Sheet Caption"
+    assert worksheet["datasource_dependencies"] == ["SalesDS"]
+    assert worksheet["rows_used"] == ["[Sales]"]
+    assert worksheet["columns_used"] == ["[Region]"]
+    assert worksheet["marks"] == ["bar", "line"]
+    assert worksheet["parameters_used"] == ["[Parameters].[Region]"]
+    assert len(worksheet["filters"]) == 1
+    assert worksheet_filters[0]["scope"] == "worksheet:Sheet1"
+
+
+def test_extract_dashboards_collects_sheet_object_and_size_information():
+    root = _root(SAMPLE_WORKBOOK_XML)
+    dashboards = agent.extract_dashboards(root)
+    assert dashboards == [
+        {
+            "name": "MainDashboard",
+            "sheets": ["Legend", "Sheet1"],
+            "objects": ["legend", "worksheet"],
+            "size": "automatic",
+        }
+    ]
+
+
+def test_build_migration_summary_counts_entities_and_marks():
+    summary = agent.build_migration_summary(
+        {
+            "datasources": [{}, {}],
+            "relationships": [{}],
+            "calculated_fields": [{}, {}],
+            "parameters": [{}],
+            "filters": [{}, {}, {}],
+            "worksheets": [
+                {"marks": ["bar", "line"]},
+                {"marks": ["bar"]},
+            ],
+            "dashboards": [{}, {}],
+        }
+    )
+    assert summary["datasource_count"] == 2
+    assert summary["relationship_count"] == 1
+    assert summary["calculated_field_count"] == 2
+    assert summary["parameter_count"] == 1
+    assert summary["filter_count"] == 3
+    assert summary["worksheet_count"] == 2
+    assert summary["dashboard_count"] == 2
+    assert summary["visualization_mark_types"] == {"bar": 2, "line": 1}
+    assert len(summary["migration_notes"]) == 4
+
+
+def test_collect_warnings_returns_expected_messages_for_sparse_metadata():
+    warnings_empty = agent.collect_warnings(
+        {
+            "datasources": [],
+            "worksheets": [],
+            "dashboards": [],
+            "relationships": [],
+            "filters": [],
+        }
+    )
+    warnings_sparse = agent.collect_warnings(
+        {
+            "datasources": [{}],
+            "worksheets": [{}],
+            "dashboards": [],
+            "relationships": [],
+            "filters": [],
+        }
+    )
+    assert "No datasources were detected in the workbook." in warnings_empty
+    assert "No worksheets were detected in the workbook." in warnings_empty
+    assert "No dashboards were detected in the workbook." in warnings_empty
+    assert "No dashboards were detected in the workbook." in warnings_sparse
+    assert "No relationships or joins were detected; verify whether the workbook uses simple single-table sources." in warnings_sparse
+    assert "No filters were detected across datasource or worksheet scope." in warnings_sparse
+
+
+def test_build_payload_markdown_json_and_summary_use_extracted_content(tmp_path):
+    root = _root(SAMPLE_WORKBOOK_XML)
+    file_path = tmp_path / "Sales.twb"
+    documentation = agent.build_documentation_payload(root, file_path)
+    markdown = agent.build_markdown(documentation)
+    json_report = agent.build_json_report(documentation)
+    summary = agent.summarize_workbook(documentation)
+    parsed_json = json.loads(json_report)
+    assert documentation.workbook_name == "SalesWorkbook"
+    assert documentation.workbook_version == "2024.1"
+    assert len(documentation.datasources) == 1
+    assert "## Datasources" in markdown
+    assert "## Dashboards" in markdown
+    assert "Review calculated field formulas for DAX conversion." in markdown
+    assert parsed_json["workbook_name"] == "SalesWorkbook"
+    assert "Processed '" in summary
+    assert "datasources=1" in summary
+    assert "worksheets=1" in summary
+    assert "dashboards=1" in summary
+
+
+def test_slugify_write_output_and_process_input_path_cover_success_and_validation_errors(tmp_path):
+    assert agent.slugify("Sales Workbook!!") == "Sales_Workbook"
+    assert agent.slugify("***") == "tableau_workbook"
+
+    documentation = _documentation()
+    output_dir = tmp_path / "out"
+    markdown_path, json_path = agent.write_output(documentation, output_dir)
+    assert markdown_path.exists()
+    assert json_path.exists()
+    assert markdown_path.name == "Sales_Workbook_documentation.md"
+    assert json_path.name == "Sales_Workbook_documentation.json"
+
+    valid_file = tmp_path / "single.twb"
+    valid_file.write_text("<workbook />", encoding="utf-8")
+    nested_dir = tmp_path / "books"
+    nested_dir.mkdir()
+    nested_file = nested_dir / "nested.twb"
+    nested_file.write_text("<workbook />", encoding="utf-8")
+    wrong_file = tmp_path / "wrong.txt"
+    wrong_file.write_text("x", encoding="utf-8")
+
+    assert agent.process_input_path(valid_file) == [valid_file]
+    assert agent.process_input_path(tmp_path) == sorted([valid_file, nested_file])
+
+    with pytest.raises(ValueError, match="Input path does not exist"):
+        agent.process_input_path(tmp_path / "missing")
+    with pytest.raises(ValueError, match="Expected a .twb file"):
+        agent.process_input_path(wrong_file)
+
+
+def test_parse_arguments_and_main_handle_success_input_error_and_batch_processing_error(monkeypatch, capsys, tmp_path):
+    args = agent.parse_arguments(["--input", "input.twb", "--output-dir", "out"])
+    assert args.input == "input.twb"
+    assert args.output_dir == "out"
+
+    success_doc = _documentation()
+    workbook_one = tmp_path / "one.twb"
+    workbook_two = tmp_path / "two.twb"
+
+    monkeypatch.setattr(agent, "process_input_path", lambda _: [workbook_one])
+    monkeypatch.setattr(agent, "load_tableau_xml", lambda _: _root("<workbook />"))
+    monkeypatch.setattr(agent, "build_documentation_payload", lambda root, path: success_doc)
+    monkeypatch.setattr(agent, "write_output", lambda documentation, output_dir: (output_dir / "a.md", output_dir / "a.json"))
+    exit_code = agent.main(["--input", "good.twb", "--output-dir", str(tmp_path / "out")])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "Processed '/tmp/Sales.twb'" in captured.out
+    assert "Markdown:" in captured.out
+    assert captured.err == ""
+
+    monkeypatch.setattr(agent, "process_input_path", lambda _: (_ for _ in ()).throw(ValueError("bad input")))
+    exit_code = agent.main(["--input", "bad.twb", "--output-dir", str(tmp_path / "out")])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "ERROR: bad input" in captured.err
+
+    def fake_process_input_path(_):
+        return [workbook_one, workbook_two]
+
+    def fake_load_tableau_xml(path):
+        if path == workbook_two:
+            raise RuntimeError("broken workbook")
+        return _root("<workbook />")
+
+    monkeypatch.setattr(agent, "process_input_path", fake_process_input_path)
+    monkeypatch.setattr(agent, "load_tableau_xml", fake_load_tableau_xml)
+    monkeypatch.setattr(agent, "build_documentation_payload", lambda root, path: success_doc)
+    monkeypatch.setattr(agent, "write_output", lambda documentation, output_dir: (output_dir / "ok.md", output_dir / "ok.json"))
+    exit_code = agent.main(["--input", "batch", "--output-dir", str(tmp_path / "out")])
+    captured = capsys.readouterr()
+    assert exit_code == 1
+    assert "Processed '/tmp/Sales.twb'" in captured.out
+    assert "ERROR processing '" in captured.err
+    assert "broken workbook" in captured.err
+--- END CODE: test_tableau_powerbi_documentation_agent.py ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py
+    remove_namespaces                 -> TC01, TC04
+      branch: tag contains namespace = true      -> TC01, TC04
+      branch: tag contains namespace = false     -> TC01
+    safe_findall                      -> TC02, TC03
+      branch: node is None = true                -> TC02
+      branch: node is None = false               -> TC03
+    load_tableau_xml                  -> TC04, TC05, TC06
+      branch: parse succeeds                     -> TC04
+      branch: except ET.ParseError               -> TC05
+      branch: except OSError                     -> TC06
+    clean_name                        -> TC07, TC08, TC09, TC10, TC11, TC13
+      branch: value is None                      -> TC07
+      branch: stripped value empty               -> TC07
+      branch: stripped value non-empty           -> TC07, TC08, TC09, TC10, TC11, TC13
+    extract_columns                   -> TC08, TC11, TC17
+      branch: analytical attrs present           -> TC08, TC11, TC17
+      branch: skip non-analytical relation column -> TC08
+      branch: calculation node present           -> TC08, TC11, TC17
+      branch: calculation node absent            -> TC08, TC11, TC17
+      branch: parameter marker present           -> TC08, TC11, TC17
+      branch: parameter marker absent            -> TC08, TC11, TC17
+      branch: hidden true                        -> TC08
+      branch: hidden false                       -> TC11, TC17
+    extract_relationships             -> TC09, TC11, TC17
+      branch: clause present                      -> TC09, TC11, TC17
+      branch: clause absent                       -> NOT COVERED
+      branch: expression fragments present        -> TC09, TC11, TC17
+      branch: expression fragments absent         -> NOT COVERED
+    extract_datasource_filters        -> TC10, TC11, TC17
+      branch: member values present               -> TC10, TC11, TC17
+      branch: formula present                     -> TC10, TC11, TC17
+      branch: formula absent                      -> NOT COVERED
+    extract_data_sources              -> TC11, TC17
+      branch: datasource has connection           -> TC11, TC17
+      branch: datasource missing connection       -> NOT COVERED
+      branch: column.formula truthy               -> TC11, TC17
+      branch: column.formula falsy                -> TC11, TC17
+      branch: column.is_parameter true            -> TC11, TC17
+      branch: column.is_parameter false           -> TC11, TC17
+    extract_worksheet_filters         -> TC12, TC13, TC17
+      branch: member values present               -> TC12, TC13, TC17
+      branch: formula absent                      -> TC12, TC13, TC17
+    extract_worksheets                -> TC13, TC17
+      branch: worksheet present                   -> TC13, TC17
+      branch: datasource dependency found         -> TC13, TC17
+      branch: parameter column detected           -> TC13, TC17
+      branch: parameter column absent             -> TC13, TC17
+    extract_dashboards                -> TC14, TC17
+      branch: dashboard present                   -> TC14, TC17
+      branch: zone name present                   -> TC14, TC17
+      branch: zone type present                   -> TC14, TC17
+    build_migration_summary           -> TC15, TC17
+      branch: mark included                       -> TC15, TC17
+      branch: falsy mark skipped                  -> NOT COVERED
+    collect_warnings                  -> TC16, TC17
+      branch: no datasources                      -> TC16
+      branch: no worksheets                       -> TC16
+      branch: no dashboards                       -> TC16
+      branch: datasources and no relationships    -> TC16, TC17
+      branch: worksheets and no filters           -> TC16
+      branch: conditions false                    -> TC17
+    build_documentation_payload       -> TC17
+      branch: workbook_name from source-platform  -> TC17
+      branch: workbook_version cleaned            -> TC17
+    slugify                           -> TC18
+      branch: sanitized value non-empty           -> TC18
+      branch: sanitized value empty fallback      -> TC18
+    build_markdown                    -> TC17
+      branch: datasources present                 -> TC17
+      branch: relationships present               -> TC17
+      branch: calculated_fields present           -> TC17
+      branch: parameters present                  -> TC17
+      branch: filters present                     -> TC17
+      branch: worksheets present                  -> TC17
+      branch: worksheet filters present           -> TC17
+      branch: dashboards present                  -> TC17
+      branch: warnings empty                      -> TC17
+    build_json_report                 -> TC17
+      branch: serialization path                  -> TC17
+    write_output                      -> TC18
+      branch: output directory created            -> TC18
+    parse_arguments                   -> TC19
+      branch: explicit output-dir provided        -> TC19
+    process_input_path                -> TC18
+      branch: path missing                        -> TC18
+      branch: input is file and suffix valid      -> TC18
+      branch: input is file and suffix invalid    -> TC18
+      branch: input is directory with .twb files  -> TC18
+      branch: input is directory without .twb files -> NOT COVERED
+    summarize_workbook                -> TC17, TC19
+      branch: summary path                        -> TC17, TC19
+    main                              -> TC19
+      branch: process_input_path raises ValueError -> TC19
+      branch: workbook processing success         -> TC19
+      branch: workbook processing exception       -> TC19
+      branch: multiple workbook loop continues    -> TC19
+  CODE/Code_Output_New/134923/README.md
+    No executable code                           -> Not applicable for unit test coverage
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 91%  (ESTIMATE)
+  Branch Coverage: 88% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:extract_relationships branch clause absent - no relation fixture without clause
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:extract_relationships branch expression fragments absent - no relation fixture without expressions
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:extract_datasource_filters branch formula absent - no datasource filter fixture without formula
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:extract_data_sources branch datasource missing connection - no datasource fixture without connection
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:build_migration_summary branch falsy mark skipped - no worksheet mark fixture containing empty value
+  CODE/Code_Output_New/134923/tableau_powerbi_documentation_agent.py:process_input_path branch directory without .twb files - not included to stay within prioritized test set
+3.4 How To Run And Measure
+  1. pip install pytest pytest-cov
+  2. place the test files as shown in Section 2
+  3. cd CODE/Code_Output_New/134923 && pytest -q --cov=. --cov-branch --cov-report=term-missing --cov-fail-under=80
+======================================================================
+END OF REPORT
+======================================================================
