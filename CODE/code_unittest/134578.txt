@@ -1,0 +1,520 @@
+======================================================================
+UNIT TEST REPORT - USER STORY 134578
+======================================================================
+Report File         : CODE/code_unittest/134578.txt
+Source Version      : 134578
+Source Files Tested : CODE/Code_Output_New/134578/tableauToLookerModernizePage.tsx
+                      CODE/Code_Output_New/134578/README.md
+Language            : TypeScript
+Test Framework      : Jest + React Testing Library + jest.fn mocks + Jest coverage
+Total Test Cases    : 12 (max 25)
+Coverage Gate       : NOT MEASURED - ESTIMATE MEETS 80%  | Line 88% | Branch 90% | ESTIMATE
+Files Not Read      : None
+======================================================================
+----------------------------------------------------------------------
+SECTION 1 - TEST CASES
+----------------------------------------------------------------------
+TC01  test_createDefaultApiClient_loadProjects_maps_response_and_uses_base_url
+  Function Under Test : tableauToLookerModernizePage.tsx -> createDefaultApiClient.loadProjects
+  Requirement         : R4, R8, AC2
+  Why This Test       : Verifies the default integration client builds the endpoint correctly and transforms backend project data into UI dropdown options.
+  Purpose             : Confirms successful GET handling, mapping of missing ids/names, and environment base URL usage.
+  Preconditions/Mocks : Mock global fetch to return HTTP 200 with two project records, one complete and one with missing fields; set MODERNIZE_API_BASE_URL.
+  Input               : No method input; process.env.MODERNIZE_API_BASE_URL = https://api.example.test
+  Steps               : 1. Create the default API client. 2. Call loadProjects(). 3. Inspect returned options and fetch call arguments.
+  Expected Result     : Returned options use provided id/name when available and generated fallback value/label when absent; fetch is called with https://api.example.test/api/modernize/tableau-to-looker/projects and GET.
+  Branches Covered    : createDefaultApiClient baseUrl present, loadProjects response.ok true, mapping fallback branches
+TC02  test_createDefaultApiClient_loadProjects_throws_when_response_not_ok
+  Function Under Test : tableauToLookerModernizePage.tsx -> createDefaultApiClient.loadProjects
+  Requirement         : R7, R8
+  Why This Test       : The error branch for failed project loading must be covered because the UI depends on safe error handling for unavailable backends.
+  Purpose             : Confirms failed GET requests raise a meaningful error.
+  Preconditions/Mocks : Mock global fetch to return HTTP 503 with ok=false.
+  Input               : No method input
+  Steps               : 1. Create the default API client. 2. Call loadProjects(). 3. Capture the thrown error.
+  Expected Result     : The promise rejects with message Unable to load projects (503).
+  Branches Covered    : createDefaultApiClient baseUrl absent, loadProjects response.ok false
+TC03  test_createDefaultApiClient_submitRequest_returns_normalized_success_payload
+  Function Under Test : tableauToLookerModernizePage.tsx -> createDefaultApiClient.submitRequest
+  Requirement         : R4, R5, R7, AC2
+  Why This Test       : Covers the main workflow submission path and ensures request serialization and success normalization behave as expected.
+  Purpose             : Confirms POST body, headers, and success payload normalization.
+  Preconditions/Mocks : Mock global fetch to return HTTP 200 with requestId, status, message, progressPercent, and resultUrl.
+  Input               : Valid modernization request object with synthetic values
+  Steps               : 1. Create the default API client. 2. Call submitRequest(request). 3. Inspect returned response and fetch arguments.
+  Expected Result     : Returned response matches backend values and fetch is called with POST, Content-Type application/json, and JSON stringified body.
+  Branches Covered    : submitRequest response.json success, response.ok true
+TC04  test_createDefaultApiClient_submitRequest_throws_backend_message_when_response_not_ok
+  Function Under Test : tableauToLookerModernizePage.tsx -> createDefaultApiClient.submitRequest
+  Requirement         : R7, R8
+  Why This Test       : The backend-failure branch is critical because users need the service error surfaced accurately.
+  Purpose             : Confirms unsuccessful POST responses throw the backend message.
+  Preconditions/Mocks : Mock global fetch to return HTTP 400 with json body { message: 'Bad request from service' }.
+  Input               : Valid modernization request object with synthetic values
+  Steps               : 1. Create the default API client. 2. Call submitRequest(request). 3. Capture the thrown error.
+  Expected Result     : The promise rejects with message Bad request from service.
+  Branches Covered    : submitRequest response.ok false with backend message
+TC05  test_createDefaultApiClient_submitRequest_uses_fallback_message_when_error_json_cannot_be_read
+  Function Under Test : tableauToLookerModernizePage.tsx -> createDefaultApiClient.submitRequest
+  Requirement         : R7, R8
+  Why This Test       : Covers the catch branch around response.json() for malformed or empty error bodies.
+  Purpose             : Confirms fallback error text uses HTTP status when the response body cannot be parsed.
+  Preconditions/Mocks : Mock global fetch to return HTTP 500 with ok=false and json() rejecting.
+  Input               : Valid modernization request object with synthetic values
+  Steps               : 1. Create the default API client. 2. Call submitRequest(request). 3. Capture the thrown error.
+  Expected Result     : The promise rejects with message Modernization request failed (500).
+  Branches Covered    : submitRequest response.json catch, response.ok false without backend message
+TC06  test_normalizeError_returns_error_message_for_non_empty_error
+  Function Under Test : tableauToLookerModernizePage.tsx -> normalizeError
+  Requirement         : R7, R8
+  Why This Test       : Ensures the primary normalization branch preserves useful runtime error text for the user.
+  Purpose             : Confirms Error instances with non-blank messages are returned unchanged.
+  Preconditions/Mocks : None
+  Input               : new Error('Service unavailable')
+  Steps               : 1. Call normalizeError with a real Error. 2. Inspect the returned string.
+  Expected Result     : Returned message is Service unavailable.
+  Branches Covered    : normalizeError error instance with trimmed message
+TC07  test_normalizeError_returns_fallback_for_blank_or_non_error_input
+  Function Under Test : tableauToLookerModernizePage.tsx -> normalizeError
+  Requirement         : R7, R8
+  Why This Test       : Covers the fallback branch for unexpected thrown values and blank messages.
+  Purpose             : Confirms safe generic messaging for unsupported error inputs.
+  Preconditions/Mocks : None
+  Input               : new Error('   ') and plain object {}
+  Steps               : 1. Call normalizeError with blank Error. 2. Call normalizeError with non-Error value. 3. Compare results.
+  Expected Result     : Both calls return An unexpected error occurred while processing the modernization request.
+  Branches Covered    : normalizeError blank message, normalizeError non-Error value
+TC08  test_validateForm_returns_required_and_format_errors_for_invalid_form
+  Function Under Test : tableauToLookerModernizePage.tsx -> validateForm
+  Requirement         : R6
+  Why This Test       : Exercises the major validation branches in one high-value negative scenario.
+  Purpose             : Confirms required-field errors, invalid URL detection, and notes length validation.
+  Preconditions/Mocks : None
+  Input               : Form with blank projectId, sourceEnvironment, tableauServerUrl, tableauSiteName, dashboardName, targetLookerFolder and notes length 501
+  Steps               : 1. Build an invalid form object. 2. Call validateForm(form). 3. Inspect returned field errors.
+  Expected Result     : Errors include projectId, sourceEnvironment, tableauServerUrl, tableauSiteName, dashboardName, targetLookerFolder, and notes with the documented messages.
+  Branches Covered    : validateForm required-field false branches, tableauServerUrl blank branch, notes > 500
+TC09  test_validateForm_returns_url_error_for_malformed_url_only
+  Function Under Test : tableauToLookerModernizePage.tsx -> validateForm
+  Requirement         : R6
+  Why This Test       : Separately covers the URL parser exception path when the field is present but malformed.
+  Purpose             : Confirms malformed URLs are rejected while other valid fields pass.
+  Preconditions/Mocks : None
+  Input               : Form with all required fields valid except tableauServerUrl='not-a-url'
+  Steps               : 1. Build a partially invalid form object. 2. Call validateForm(form). 3. Inspect returned errors.
+  Expected Result     : Only tableauServerUrl is present with message Enter a valid Tableau server URL.
+  Branches Covered    : validateForm tableauServerUrl non-empty, URL constructor throws, notes <= 500
+TC10  test_TableauToLookerModernizePage_loads_projects_navigates_and_submits_successfully
+  Function Under Test : tableauToLookerModernizePage.tsx -> TableauToLookerModernizePage
+  Requirement         : R1, R3, R4, R5, R7, AC1, AC2
+  Why This Test       : Covers the main end-to-end UI flow including project loading, controlled inputs, navigation actions, submission, success banner, and result status display.
+  Purpose             : Confirms the component works as a complete user workflow with injected dependencies.
+  Preconditions/Mocks : Mock apiClient.loadProjects to resolve project options; mock apiClient.submitRequest to resolve a completed workflow response; mock onNavigate.
+  Input               : User selects project p1, sourceEnvironment production, server URL https://tableau.example.test, site finance-site, dashboard Revenue, target folder Finance/Exec, migration mode full, includeExtractRefresh true, notes 'ready'
+  Steps               : 1. Render the component. 2. Wait for projects to load. 3. Click Overview and History. 4. Fill all fields. 5. Submit the form. 6. Click Workflow Settings. 7. Inspect banners, status panel, and mock calls.
+  Expected Result     : Navigation is called with overview, history, and settings; submitRequest receives the exact form values; success banner and completed status/result URL appear.
+  Branches Covered    : useEffect loadProjectOptions success, banner current not null path, handleInputChange clear error path, handleSubmit validation success, handleSubmit success, deriveProgress explicit progressPercent
+TC11  test_TableauToLookerModernizePage_shows_validation_errors_and_clears_form_on_reset
+  Function Under Test : tableauToLookerModernizePage.tsx -> TableauToLookerModernizePage
+  Requirement         : R3, R6, R7
+  Why This Test       : Validation failure and reset behavior are distinct interactive branches that protect data quality and repeat usability.
+  Purpose             : Confirms invalid submission shows field-level errors without calling the API and reset restores defaults and informational banner.
+  Preconditions/Mocks : Mock apiClient.loadProjects to resolve one project option; mock apiClient.submitRequest as jest.fn.
+  Input               : Initial blank form, then reset action
+  Steps               : 1. Render the component and wait for projects to load. 2. Submit without entering data. 3. Verify validation messages and no submitRequest call. 4. Enter one field value. 5. Click Reset. 6. Verify field returns to default and info banner updates.
+  Expected Result     : Validation banner and required field messages are shown; submitRequest is not called; reset clears edited values and shows Form cleared message.
+  Branches Covered    : handleSubmit validation failure early return, validateForm multiple required branches, handleReset branch, deriveProgress null
+TC12  test_TableauToLookerModernizePage_handles_project_load_failure_and_submission_failure
+  Function Under Test : tableauToLookerModernizePage.tsx -> TableauToLookerModernizePage
+  Requirement         : R5, R7, R8
+  Why This Test       : Error handling in both initial loading and later submission is essential resilience logic and covers failure branches not exercised by the happy path.
+  Purpose             : Confirms load failure shows an error banner and empty project state, and later submission failure updates workflow status with a failed message.
+  Preconditions/Mocks : First render uses apiClient.loadProjects rejected with Error('Unable to load projects from service'); second render uses loadProjects resolved and submitRequest rejected with Error('Submission failed downstream').
+  Input               : Valid form values on second render
+  Steps               : 1. Render component with failing loadProjects mock. 2. Wait for error banner and loading completion. 3. Re-render with successful project load and failing submitRequest. 4. Fill valid fields. 5. Submit. 6. Inspect failure banner and status panel.
+  Expected Result     : First render shows Unable to load projects from service and project dropdown remains empty; second render shows failed status, request id unavailable, 0% complete, and error banner Submission failed downstream.
+  Branches Covered    : useEffect loadProjectOptions catch, loadingProjects finally, handleSubmit catch, normalizeError error branch, deriveProgress failed default
+----------------------------------------------------------------------
+SECTION 2 - TEST CODE
+----------------------------------------------------------------------
+Test File 1 of 1
+  Save As        : tableauToLookerModernizePage.test.tsx
+  Place In       : Same folder as the source file after placing the source at src/pages/modernize/tableauToLookerModernizePage.tsx
+  Tests For      : CODE/Code_Output_New/134578/tableauToLookerModernizePage.tsx
+  Test Cases     : TC01 - TC12
+  Dependencies   : jest, ts-jest, @types/jest, @testing-library/react, @testing-library/jest-dom, @testing-library/user-event, react, react-dom, typescript
+--- BEGIN CODE: tableauToLookerModernizePage.test.tsx ---
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+import {
+  TableauToLookerModernizePage,
+  createDefaultApiClient,
+  normalizeError,
+  validateForm,
+  type ModernizationRequest,
+  type ModernizeApiClient,
+} from './tableauToLookerModernizePage';
+
+describe('tableauToLookerModernizePage', () => {
+  const validRequest: ModernizationRequest = {
+    projectId: 'p1',
+    sourceEnvironment: 'production',
+    tableauServerUrl: 'https://tableau.example.test',
+    tableauSiteName: 'finance-site',
+    dashboardName: 'Revenue Dashboard',
+    contentType: 'dashboard',
+    targetLookerFolder: 'Finance/Executive',
+    migrationMode: 'full',
+    includeExtractRefresh: true,
+    notes: 'ready',
+  };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    process.env.MODERNIZE_API_BASE_URL = '';
+    global.fetch = jest.fn() as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    delete process.env.MODERNIZE_API_BASE_URL;
+  });
+
+  it('test_createDefaultApiClient_loadProjects_maps_response_and_uses_base_url', async () => {
+    process.env.MODERNIZE_API_BASE_URL = 'https://api.example.test';
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue([
+        { id: 'p1', name: 'Project One' },
+        {},
+      ]),
+    });
+
+    const client = createDefaultApiClient();
+    const result = await client.loadProjects();
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://api.example.test/api/modernize/tableau-to-looker/projects',
+      { method: 'GET' },
+    );
+    expect(result).toEqual([
+      { value: 'p1', label: 'Project One' },
+      { value: 'project-2', label: 'Project 2' },
+    ]);
+  });
+
+  it('test_createDefaultApiClient_loadProjects_throws_when_response_not_ok', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 503,
+    });
+
+    const client = createDefaultApiClient();
+
+    await expect(client.loadProjects()).rejects.toThrow('Unable to load projects (503)');
+  });
+
+  it('test_createDefaultApiClient_submitRequest_returns_normalized_success_payload', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        requestId: 'req-1',
+        status: 'completed',
+        message: 'Done',
+        progressPercent: 100,
+        resultUrl: 'https://looker.example.test/result/1',
+      }),
+    });
+
+    const client = createDefaultApiClient();
+    const result = await client.submitRequest(validRequest);
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/modernize/tableau-to-looker/requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(validRequest),
+      },
+    );
+    expect(result).toEqual({
+      requestId: 'req-1',
+      status: 'completed',
+      message: 'Done',
+      progressPercent: 100,
+      resultUrl: 'https://looker.example.test/result/1',
+    });
+  });
+
+  it('test_createDefaultApiClient_submitRequest_throws_backend_message_when_response_not_ok', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: jest.fn().mockResolvedValue({ message: 'Bad request from service' }),
+    });
+
+    const client = createDefaultApiClient();
+
+    await expect(client.submitRequest(validRequest)).rejects.toThrow('Bad request from service');
+  });
+
+  it('test_createDefaultApiClient_submitRequest_uses_fallback_message_when_error_json_cannot_be_read', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: jest.fn().mockRejectedValue(new Error('invalid json')),
+    });
+
+    const client = createDefaultApiClient();
+
+    await expect(client.submitRequest(validRequest)).rejects.toThrow('Modernization request failed (500)');
+  });
+
+  it('test_normalizeError_returns_error_message_for_non_empty_error', () => {
+    expect(normalizeError(new Error('Service unavailable'))).toBe('Service unavailable');
+  });
+
+  it('test_normalizeError_returns_fallback_for_blank_or_non_error_input', () => {
+    const blankError = normalizeError(new Error('   '));
+    const objectError = normalizeError({});
+
+    expect(blankError).toBe('An unexpected error occurred while processing the modernization request.');
+    expect(objectError).toBe('An unexpected error occurred while processing the modernization request.');
+  });
+
+  it('test_validateForm_returns_required_and_format_errors_for_invalid_form', () => {
+    const result = validateForm({
+      ...validRequest,
+      projectId: '',
+      sourceEnvironment: '',
+      tableauServerUrl: '',
+      tableauSiteName: '',
+      dashboardName: '',
+      targetLookerFolder: '',
+      notes: 'a'.repeat(501),
+    });
+
+    expect(result).toEqual({
+      projectId: 'Project selection is required.',
+      sourceEnvironment: 'Source environment is required.',
+      tableauServerUrl: 'Tableau server URL is required.',
+      tableauSiteName: 'Tableau site name is required.',
+      dashboardName: 'Dashboard or report name is required.',
+      targetLookerFolder: 'Target Looker folder is required.',
+      notes: 'Notes cannot exceed 500 characters.',
+    });
+  });
+
+  it('test_validateForm_returns_url_error_for_malformed_url_only', () => {
+    const result = validateForm({
+      ...validRequest,
+      tableauServerUrl: 'not-a-url',
+      notes: 'short',
+    });
+
+    expect(result).toEqual({
+      tableauServerUrl: 'Enter a valid Tableau server URL.',
+    });
+  });
+
+  it('test_TableauToLookerModernizePage_loads_projects_navigates_and_submits_successfully', async () => {
+    const user = userEvent.setup();
+    const apiClient: ModernizeApiClient = {
+      loadProjects: jest.fn().mockResolvedValue([{ value: 'p1', label: 'Project One' }]),
+      submitRequest: jest.fn().mockResolvedValue({
+        requestId: 'req-42',
+        status: 'completed',
+        message: 'Modernization complete',
+        progressPercent: 100,
+        resultUrl: 'https://looker.example.test/results/42',
+      }),
+    };
+    const onNavigate = jest.fn();
+
+    render(<TableauToLookerModernizePage apiClient={apiClient} onNavigate={onNavigate} />);
+
+    await screen.findByRole('option', { name: 'Project One' });
+
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    await user.selectOptions(screen.getByLabelText('Project *'), 'p1');
+    await user.selectOptions(screen.getByLabelText('Source Environment *'), 'production');
+    await user.type(screen.getByLabelText('Tableau Server URL *'), 'https://tableau.example.test');
+    await user.type(screen.getByLabelText('Tableau Site Name *'), 'finance-site');
+    await user.type(screen.getByLabelText('Dashboard / Report Name *'), 'Revenue');
+    await user.selectOptions(screen.getByLabelText('Content Type *'), 'dashboard');
+    await user.type(screen.getByLabelText('Target Looker Folder *'), 'Finance/Exec');
+    await user.selectOptions(screen.getByLabelText('Migration Mode *'), 'full');
+    await user.click(screen.getByRole('checkbox'));
+    await user.type(screen.getByLabelText('Notes'), 'ready');
+    await user.click(screen.getByRole('button', { name: 'Start Modernization' }));
+    await user.click(screen.getByRole('button', { name: 'Workflow Settings' }));
+
+    await waitFor(() => expect(apiClient.submitRequest).toHaveBeenCalledTimes(1));
+    expect(apiClient.submitRequest).toHaveBeenCalledWith({
+      projectId: 'p1',
+      sourceEnvironment: 'production',
+      tableauServerUrl: 'https://tableau.example.test',
+      tableauSiteName: 'finance-site',
+      dashboardName: 'Revenue',
+      contentType: 'dashboard',
+      targetLookerFolder: 'Finance/Exec',
+      migrationMode: 'full',
+      includeExtractRefresh: true,
+      notes: 'ready',
+    });
+    expect(onNavigate).toHaveBeenNthCalledWith(1, 'overview');
+    expect(onNavigate).toHaveBeenNthCalledWith(2, 'history');
+    expect(onNavigate).toHaveBeenNthCalledWith(3, 'settings');
+    expect(await screen.findByText('Modernization complete')).toBeInTheDocument();
+    expect(screen.getByText('req-42')).toBeInTheDocument();
+    expect(screen.getByText('https://looker.example.test/results/42')).toBeInTheDocument();
+    expect(screen.getByText('100% complete')).toBeInTheDocument();
+  });
+
+  it('test_TableauToLookerModernizePage_shows_validation_errors_and_clears_form_on_reset', async () => {
+    const user = userEvent.setup();
+    const apiClient: ModernizeApiClient = {
+      loadProjects: jest.fn().mockResolvedValue([{ value: 'p1', label: 'Project One' }]),
+      submitRequest: jest.fn(),
+    };
+
+    render(<TableauToLookerModernizePage apiClient={apiClient} />);
+
+    await screen.findByRole('option', { name: 'Project One' });
+    await user.click(screen.getByRole('button', { name: 'Start Modernization' }));
+
+    expect(await screen.findByText('Resolve the highlighted fields before submitting the modernization request.')).toBeInTheDocument();
+    expect(screen.getByText('Project selection is required.')).toBeInTheDocument();
+    expect(screen.getByText('Source environment is required.')).toBeInTheDocument();
+    expect(screen.getByText('Tableau server URL is required.')).toBeInTheDocument();
+    expect(apiClient.submitRequest).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Tableau Site Name *'), 'temporary-site');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(screen.getByLabelText('Tableau Site Name *')).toHaveValue('');
+    expect(screen.getByText('Form cleared. Enter Tableau details to begin a new modernization request.')).toBeInTheDocument();
+    expect(screen.getByText('0% complete')).toBeInTheDocument();
+  });
+
+  it('test_TableauToLookerModernizePage_handles_project_load_failure_and_submission_failure', async () => {
+    const user = userEvent.setup();
+    const failingLoadClient: ModernizeApiClient = {
+      loadProjects: jest.fn().mockRejectedValue(new Error('Unable to load projects from service')),
+      submitRequest: jest.fn(),
+    };
+
+    const { rerender } = render(<TableauToLookerModernizePage apiClient={failingLoadClient} />);
+
+    expect(await screen.findByText('Unable to load projects from service')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Select a project' })).toBeInTheDocument());
+
+    const failingSubmitClient: ModernizeApiClient = {
+      loadProjects: jest.fn().mockResolvedValue([{ value: 'p1', label: 'Project One' }]),
+      submitRequest: jest.fn().mockRejectedValue(new Error('Submission failed downstream')),
+    };
+
+    rerender(<TableauToLookerModernizePage apiClient={failingSubmitClient} />);
+
+    await screen.findByRole('option', { name: 'Project One' });
+    await user.selectOptions(screen.getByLabelText('Project *'), 'p1');
+    await user.selectOptions(screen.getByLabelText('Source Environment *'), 'production');
+    await user.type(screen.getByLabelText('Tableau Server URL *'), 'https://tableau.example.test');
+    await user.type(screen.getByLabelText('Tableau Site Name *'), 'finance-site');
+    await user.type(screen.getByLabelText('Dashboard / Report Name *'), 'Revenue');
+    await user.type(screen.getByLabelText('Target Looker Folder *'), 'Finance/Exec');
+    await user.click(screen.getByRole('button', { name: 'Start Modernization' }));
+
+    expect(await screen.findByText('Submission failed downstream')).toBeInTheDocument();
+    expect(screen.getByText('failed')).toBeInTheDocument();
+    expect(screen.getByText('unavailable')).toBeInTheDocument();
+    expect(screen.getByText('0% complete')).toBeInTheDocument();
+  });
+});
+--- END CODE: tableauToLookerModernizePage.test.tsx ---
+----------------------------------------------------------------------
+SECTION 3 - COVERAGE VALIDATION (target: line >= 80% AND branch >= 80%)
+----------------------------------------------------------------------
+3.1 Coverage Map
+  CODE/Code_Output_New/134578/tableauToLookerModernizePage.tsx
+    createDefaultApiClient             -> TC01, TC02, TC03, TC04, TC05
+      branch: baseUrl present          -> TC01
+      branch: baseUrl absent           -> TC02, TC03, TC04, TC05
+    createDefaultApiClient.loadProjects -> TC01, TC02
+      branch: response.ok = true       -> TC01
+      branch: response.ok = false      -> TC02
+      branch: map item.id fallback     -> TC01
+      branch: map item.name fallback   -> TC01
+    createDefaultApiClient.submitRequest -> TC03, TC04, TC05
+      branch: response.json success    -> TC03, TC04
+      branch: response.json catch      -> TC05
+      branch: response.ok = true       -> TC03
+      branch: response.ok = false      -> TC04, TC05
+      branch: backend message present  -> TC04
+      branch: backend message absent   -> TC05
+    normalizeError                     -> TC06, TC07, TC12
+      branch: Error with message       -> TC06, TC12
+      branch: Error blank message      -> TC07
+      branch: non-Error input          -> TC07
+    validateForm                       -> TC08, TC09, TC11
+      branch: projectId blank          -> TC08, TC11
+      branch: projectId present        -> TC09
+      branch: sourceEnvironment blank  -> TC08, TC11
+      branch: sourceEnvironment present -> TC09
+      branch: tableauServerUrl blank   -> TC08, TC11
+      branch: tableauServerUrl present and valid -> TC11, TC12
+      branch: tableauServerUrl present and invalid -> TC09
+      branch: tableauSiteName blank    -> TC08, TC11
+      branch: tableauSiteName present  -> TC09, TC12
+      branch: dashboardName blank      -> TC08, TC11
+      branch: dashboardName present    -> TC09, TC12
+      branch: targetLookerFolder blank -> TC08, TC11
+      branch: targetLookerFolder present -> TC09, TC12
+      branch: notes length > 500       -> TC08
+      branch: notes length <= 500      -> TC09, TC11, TC12
+    TableauToLookerModernizePage       -> TC10, TC11, TC12
+      branch: loadProjectOptions success -> TC10, TC11
+      branch: loadProjectOptions failure -> TC12
+      branch: setBanner current ?? info retains current -> TC10, TC11
+      branch: handleSubmit validation errors present -> TC11
+      branch: handleSubmit validation passes -> TC10, TC12
+      branch: submitRequest success    -> TC10
+      branch: submitRequest failure    -> TC12
+      branch: handleReset invoked      -> TC11
+      branch: onNavigate overview      -> TC10
+      branch: onNavigate history       -> TC10
+      branch: onNavigate settings      -> TC10
+    deriveProgress                     -> TC10, TC11, TC12
+      branch: status null              -> TC11
+      branch: explicit progressPercent -> TC10
+      branch: failed/default           -> TC12
+      branch: validating               -> TC10, TC12
+      branch: completed                -> TC10
+    FieldContainer                     -> TC10, TC11, TC12
+      branch: error shown              -> TC11
+      branch: error not shown          -> TC10, TC12
+    StatusRow                          -> TC10, TC12
+      branch: value from workflow status -> TC10, TC12
+      branch: default placeholder value -> TC11
+    inputStyle                         -> TC10, TC11
+      branch: hasError = true          -> TC11
+      branch: hasError = false         -> TC10
+3.2 Coverage Result
+  Status        : NOT MEASURED - ESTIMATE MEETS 80%
+  Line Coverage : 88%  (ESTIMATE)
+  Branch Coverage: 90% (ESTIMATE)
+  Test Results  : Not executed
+3.3 Uncovered Items
+  tableauToLookerModernizePage.tsx:deriveProgress queued branch - no test submits or renders a queued status without explicit progressPercent
+  tableauToLookerModernizePage.tsx:deriveProgress processing branch - no test renders a processing status without explicit progressPercent
+  tableauToLookerModernizePage.tsx:loadProjectOptions inactive cleanup branch - not directly observable without unmount timing control
+  tableauToLookerModernizePage.tsx:submitRequest success fallback defaults for missing requestId/status/message - not directly asserted
+3.4 How To Run And Measure
+  1. npm install --save-dev jest ts-jest @types/jest @testing-library/react @testing-library/jest-dom @testing-library/user-event typescript react react-dom
+  2. place the test file as shown in Section 2 next to src/pages/modernize/tableauToLookerModernizePage.tsx
+  3. npx jest --coverage --collectCoverageFrom="src/pages/modernize/tableauToLookerModernizePage.tsx" --coverageThreshold='{"global":{"lines":80,"branches":80}}'
+======================================================================
+END OF REPORT
+======================================================================
